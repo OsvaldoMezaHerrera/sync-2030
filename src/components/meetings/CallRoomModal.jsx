@@ -23,7 +23,6 @@ import {
   MessageSquare,
   ShieldCheck,
   Radio,
-  Sparkles,
   Volume2,
   VolumeX,
   AlertCircle,
@@ -39,7 +38,7 @@ export default function CallRoomModal() {
     activeUser,
     teamMembers,
     userReports,
-    meetings,
+    visibleMeetings,
     twinAiEnabled,
     addSuggestedRequest,
     finalizeLiveCallSession,
@@ -93,15 +92,20 @@ export default function CallRoomModal() {
     if (!activeCallMeeting) return [];
 
     const currentUserId = activeUser?.id || '';
-    const safeMeetings = Array.isArray(meetings) ? meetings : [];
+    const safeMeetings = Array.isArray(visibleMeetings) ? visibleMeetings : [];
     const safeMembers = Array.isArray(teamMembers) ? teamMembers : [];
     const attendeesMap = activeCallMeeting.attendees || {};
+    const invitedIds =
+      Array.isArray(activeCallMeeting.participanteIds) && activeCallMeeting.participanteIds.length > 0
+        ? activeCallMeeting.participanteIds
+        : Object.keys(attendeesMap);
+    const invitedSet = new Set(invitedIds);
 
     let delegatedIds = Object.keys(attendeesMap).filter(
       (memberId) => attendeesMap[memberId] === 'delegated_twin' && memberId !== currentUserId
     );
 
-    if (delegatedIds.length === 0 && activeCallMeeting.isAlignmentRoom) {
+    if (delegatedIds.length === 0 && activeCallMeeting.isAlignmentRoom && invitedSet.size === 0) {
       const fromMeetings = new Set();
       safeMeetings.forEach((m) => {
         if (m.hasAgenda24h && m.attendees) {
@@ -115,12 +119,20 @@ export default function CallRoomModal() {
       delegatedIds = Array.from(fromMeetings);
     }
 
-    // Si una convocatoria nueva no tenía delegados previos, incorporar por defecto representación multi-sede
+    // Si una convocatoria nueva no tenía delegados explícitos aún, usar únicamente invitados de esa reunión
     if (delegatedIds.length === 0) {
-      const defaultPair = ['jorge-moranchel', 'alan-gadiel', 'osvaldo-meza'].filter(
-        (id) => id !== currentUserId
-      );
-      delegatedIds = defaultPair.slice(0, 2);
+      const otherInvited = invitedIds.filter((id) => id !== currentUserId);
+      if (otherInvited.length > 0) {
+        const preferredOrder = [
+          ...['jorge-moranchel', 'alan-gadiel', 'osvaldo-meza'].filter((id) =>
+            otherInvited.includes(id)
+          ),
+          ...otherInvited.filter(
+            (id) => !['jorge-moranchel', 'alan-gadiel', 'osvaldo-meza'].includes(id)
+          ),
+        ];
+        delegatedIds = preferredOrder.slice(0, 2);
+      }
     }
 
     const combinedSet = new Set([
@@ -129,7 +141,7 @@ export default function CallRoomModal() {
     ]);
 
     return safeMembers.filter((m) => combinedSet.has(m.id));
-  }, [activeCallMeeting, activeUser?.id, meetings, teamMembers, extraTwinIds]);
+  }, [activeCallMeeting, activeUser?.id, visibleMeetings, teamMembers, extraTwinIds]);
 
   // Integrantes adicionales que aún no están como Gemelo en la sala (incondicional)
   const availableExtraTwins = useMemo(() => {
@@ -180,10 +192,10 @@ export default function CallRoomModal() {
 
     if (jorgePresent && alanPresent) {
       return [
-        'Alan, ¿sabes en qué está atorado Jorge?',
-        '¿Cómo afecta el bloqueo de IA a Tokio?',
-        '¿Cuál es el horario de Jorge?',
-        'Necesitamos mover la entrega al viernes',
+        '¡Buenos días a todos! ¿Cómo arrancamos la sesión?',
+        'Jorge, ¿hay fecha exacta de entrega para cerrar el módulo de IA?',
+        'Alan, ¿cómo impacta el pendiente de Berlín a Tokio?',
+        'Necesitamos mover la entrega del sprint al viernes y sumar una pantalla nueva',
       ];
     }
 
@@ -191,19 +203,19 @@ export default function CallRoomModal() {
       const first = presentTwins[0].name.split(' ')[0];
       const second = presentTwins[1].name.split(' ')[0];
       return [
-        `${first}, ¿sabes en qué está atorado ${second}?`,
-        '@Todos ¿en qué van y qué bloqueos tienen?',
-        `¿Cuál es el horario de ${second}?`,
-        'Necesitamos mover la entrega al viernes',
+        `¡Buenos días, ${first} y ${second}!`,
+        `${second}, ¿se fijó alguna fecha de entrega en tu último reporte?`,
+        `${first}, ¿sabes en qué está concentrado ${second}?`,
+        'Necesitamos mover la fecha de entrega pactada para el viernes',
       ];
     }
 
     const singleName = presentTwins[0]?.name.split(' ')[0] || 'Jorge';
     return [
-      `${singleName}, ¿en qué vas hoy?`,
-      '¿Cómo afecta el bloqueo de IA a Tokio?',
-      `¿Cuál es el horario de ${singleName}?`,
-      'Necesitamos mover la entrega al viernes',
+      `¡Buenos días, ${singleName}! ¿Cómo va todo por allá?`,
+      `${singleName}, ¿hay alguna fecha estimada para cerrar tu pendiente actual?`,
+      '¿Qué avances dejaste registrados en el último corte?',
+      'Necesitamos mover la entrega al viernes y agregar un módulo extra',
     ];
   }, [activeCallMeeting, presentTwins]);
 
@@ -260,8 +272,8 @@ export default function CallRoomModal() {
           senderName: 'Sala Multi-Gemelo SYNC 2030',
           text:
             presentTwins.length > 1
-              ? `Gemelos de Sincronía conectados en simultáneo: ${twinSummary}. Puedes dirigirte a uno por su nombre (@${presentTwins[0].name.split(' ')[0]}, @${presentTwins[1].name.split(' ')[0]}) o a @Todos, así como consultar dependencias entre sedes.`
-              : `Gemelo de Sincronía conectado en representación de ${twinSummary}. Conversación libre habilitada con validación de contexto de todo el equipo.`,
+              ? `Cobertura asíncrona activa en simultáneo: ${twinSummary}. Puedes saludar o conversar libremente, dirigirte a @${presentTwins[0].name.split(' ')[0]}, @${presentTwins[1].name.split(' ')[0]} o @Todos.`
+              : `Gemelo Digital en cobertura asíncrona por ${twinSummary}. Conversación directa con contexto del equipo habilitada.`,
           timestamp: nowTime,
           isWelcome: true,
         },
@@ -688,13 +700,20 @@ export default function CallRoomModal() {
       timestamp: nowLabel,
     };
 
+    // Últimos 4 mensajes reales del historial conversacional para Groq
     const baseHistory = callMessages
       .filter((m) => (m.senderType === 'user' || m.senderType === 'twin') && !m.isWelcome)
       .map((m) => ({
         role: m.senderType === 'twin' ? 'twin' : 'user',
+        twinId: m.twinId || null,
         senderName: m.senderName,
-        text: m.text,
-      }));
+        senderSite: m.senderSite,
+        text: m.mensajeConversacional || m.text,
+        esSolicitudCambio: Boolean(m.esSolicitudCambio),
+        solicitudDetalle: m.solicitudDetalle || null,
+        nivelRiesgo: m.nivelRiesgo || 'VERDE',
+      }))
+      .slice(-4);
 
     setCallMessages((prev) => [...prev, userMsg]);
     setLiveInterimTranscript('');
@@ -745,31 +764,54 @@ export default function CallRoomModal() {
         setSingleTwinState(targetTwin.id, 'thinking');
         setThinkingTwinName(targetTwin.name);
 
-        // eslint-disable-next-line no-await-in-loop
-        const result = await queryGemeloAssistant({
-          speaker: activeUser,
-          originSite: originSiteKey,
-          rawText: trimmed,
-          activeUser: targetTwin,
-          userReport: userReports[targetTwin.id],
-          teamMembers,
-          userReports,
-          presentTwins,
-          peerTurnReplies,
-          isMultiTurnBroadcast,
-          conversationHistory: runningHistory,
-          callMode: true,
-        });
+        let result;
+        try {
+          // eslint-disable-next-line no-await-in-loop
+          result = await queryGemeloAssistant({
+            speaker: activeUser,
+            originSite: originSiteKey,
+            rawText: trimmed,
+            activeUser: targetTwin,
+            userReport: userReports[targetTwin.id],
+            teamMembers,
+            userReports,
+            presentTwins,
+            peerTurnReplies,
+            isMultiTurnBroadcast,
+            conversationHistory: runningHistory.slice(-4),
+            callMode: true,
+          });
+        } catch (err) {
+          setSingleTwinState(targetTwin.id, 'idle');
+          setThinkingTwinName('');
+          setCallMessages((prev) => [
+            ...prev,
+            {
+              id: `call-err-${targetTwin.id}-${Date.now()}`,
+              senderType: 'system',
+              senderName: 'Aviso de Conexión IA',
+              text: `No se pudo completar la consulta con Groq para el Gemelo Digital de ${targetTwin.name}: ${
+                err?.message || 'Verifica tu conexión o credencial VITE_AI_API_KEY.'
+              }`,
+              timestamp: new Date().toLocaleTimeString('es-MX', {
+                hour: '2-digit',
+                minute: '2-digit',
+              }),
+            },
+          ]);
+          // eslint-disable-next-line no-continue
+          continue;
+        }
 
         if (isClosingRef.current) break;
 
         setThinkingTwinName('');
 
-        const textoRespuesta = result.textoRespuesta || result.gemeloResponseText;
+        const mensajeConversacional =
+          result.mensajeConversacional || result.textoRespuesta || result.gemeloResponseText;
         const esSolicitudCambio = Boolean(result.esSolicitudCambio);
-        const solicitudDetalle = result.solicitudDetalle || null;
+        const solicitudDetalle = esSolicitudCambio ? result.solicitudDetalle || null : null;
         const nivelRiesgo = esSolicitudCambio ? 'ROJO' : result.nivelRiesgo || 'VERDE';
-        const dependenciaCruzada = result.dependenciaCruzada || null;
         const structured = result.structuredOutput;
 
         const twinMsg = {
@@ -778,11 +820,11 @@ export default function CallRoomModal() {
           twinId: targetTwin.id,
           senderName: `Gemelo de ${targetTwin.name}`,
           senderSite: targetTwin.baseCity,
-          text: textoRespuesta,
+          text: mensajeConversacional,
+          mensajeConversacional,
           esSolicitudCambio,
           solicitudDetalle,
           nivelRiesgo,
-          dependenciaCruzada,
           intencion: structured.intencion,
           provider: result.provider,
           modelUsed: result.modelUsed,
@@ -799,13 +841,18 @@ export default function CallRoomModal() {
           twinId: targetTwin.id,
           twinName: targetTwin.name,
           site: targetTwin.baseCity,
-          text: textoRespuesta,
+          text: mensajeConversacional,
         });
 
         runningHistory.push({
           role: 'twin',
+          twinId: targetTwin.id,
           senderName: `Gemelo de ${targetTwin.name} (${targetTwin.baseCity})`,
-          text: textoRespuesta,
+          senderSite: targetTwin.baseCity,
+          text: mensajeConversacional,
+          esSolicitudCambio,
+          solicitudDetalle,
+          nivelRiesgo,
         });
 
         setSessionInteractions((prev) => [
@@ -816,17 +863,17 @@ export default function CallRoomModal() {
             representedName: targetTwin.name,
             representedSite: targetTwin.baseCity,
             rawText: trimmed,
-            twinReply: textoRespuesta,
+            twinReply: mensajeConversacional,
+            mensajeConversacional,
             esSolicitudCambio,
             solicitudDetalle,
             nivelRiesgo,
-            dependenciaCruzada,
             intencion: structured.intencion,
             resumenMinuta: structured.resumenMinuta,
           },
         ]);
 
-        // Registrar de inmediato en SyncContext con Semáforo Rojo si es solicitud de cambio
+        // Registrar de inmediato en SyncContext con Semáforo Rojo únicamente cuando es solicitud formal de cambio
         if (esSolicitudCambio && result.generatedRequest) {
           const enrichedReq = {
             ...result.generatedRequest,
@@ -839,9 +886,9 @@ export default function CallRoomModal() {
         }
 
         // Reproducir voz de este Gemelo únicamente si no está silenciado individualmente
-        if (!mutedTwinsRef.current[targetTwin.id] && speechSynthSupported && textoRespuesta) {
+        if (!mutedTwinsRef.current[targetTwin.id] && speechSynthSupported && mensajeConversacional) {
           // eslint-disable-next-line no-await-in-loop
-          await speakTwinTurnAsync(textoRespuesta, targetTwin.id);
+          await speakTwinTurnAsync(mensajeConversacional, targetTwin.id);
         } else {
           setSingleTwinState(targetTwin.id, 'idle');
         }
@@ -1418,9 +1465,10 @@ export default function CallRoomModal() {
               }
 
               const isUser = msg.senderType === 'user';
-              const isChangeRequest =
-                Boolean(msg.esSolicitudCambio) || msg.intencion === 'solicitud_cambio';
+              const isChangeRequest = Boolean(msg.esSolicitudCambio);
+              const isAmberRisk = !isChangeRequest && msg.nivelRiesgo === 'AMARILLO';
               const msgSiteMeta = getSiteIdentity(msg.senderSite);
+              const displayMessage = msg.mensajeConversacional || msg.text;
 
               return (
                 <div
@@ -1445,34 +1493,26 @@ export default function CallRoomModal() {
                       isUser
                         ? 'bg-slate-800 border border-slate-700 text-slate-100 rounded-br-sm'
                         : isChangeRequest
-                        ? 'bg-rose-950/90 border border-rose-500/75 text-rose-50 rounded-bl-sm shadow-sm'
+                        ? 'bg-rose-950/90 border-2 border-rose-500/80 text-rose-50 rounded-bl-sm shadow-md shadow-rose-950/40'
+                        : isAmberRisk
+                        ? 'bg-amber-950/75 border border-amber-500/55 text-amber-50 rounded-bl-sm shadow-sm'
                         : 'bg-blue-950/85 border border-blue-500/50 text-blue-50 rounded-bl-sm shadow-sm'
                     }`}
                   >
-                    <p className="text-xs whitespace-pre-line">{msg.text}</p>
-
-                    {!isUser && msg.dependenciaCruzada && !isChangeRequest && (
-                      <div className="mt-2 pt-1.5 border-t border-blue-400/25 text-[10px] text-cyan-200/95 flex items-start space-x-1.5">
-                        <Sparkles className="w-3 h-3 text-cyan-300 shrink-0 mt-0.5" />
-                        <span>
-                          <strong className="text-cyan-300">Dependencia inter-sede:</strong>{' '}
-                          {msg.dependenciaCruzada}
-                        </span>
-                      </div>
-                    )}
+                    <p className="text-xs whitespace-pre-line">{displayMessage}</p>
 
                     {!isUser && isChangeRequest && (
-                      <div className="mt-2 pt-2 border-t border-rose-500/35 space-y-1 text-[10px]">
+                      <div className="mt-2 pt-2 border-t border-rose-500/40 space-y-1 text-[10px]">
                         {msg.solicitudDetalle && (
-                          <p className="text-rose-200 font-medium">
-                            <span className="font-bold text-rose-300">Solicitud pendiente:</span>{' '}
+                          <p className="text-rose-100 font-medium">
+                            <span className="font-bold text-rose-300">Cambio solicitado:</span>{' '}
                             {msg.solicitudDetalle}
                           </p>
                         )}
-                        <div className="flex items-center justify-between text-rose-300 font-semibold">
+                        <div className="flex items-center justify-between text-rose-300 font-semibold pt-0.5">
                           <span className="flex items-center space-x-1">
                             <CheckCircle2 className="w-3 h-3 shrink-0" />
-                            <span>Registrada para aprobación humana</span>
+                            <span>Asentado en minuta para aprobación humana</span>
                           </span>
                           <span className="px-1.5 py-0.5 rounded bg-rose-500/30 border border-rose-400/50 text-[9px] font-bold uppercase tracking-wider text-rose-100">
                             SEMÁFORO ROJO

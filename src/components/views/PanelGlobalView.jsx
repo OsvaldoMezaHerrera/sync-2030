@@ -42,9 +42,11 @@ export default function PanelGlobalView() {
     activeUser,
     teamMembers,
     immersiveRooms,
-    meetings,
+    visibleMeetings,
+    canUserAccessMeeting,
     openCallRoom,
-    latestCallMinute,
+    setIsMeetingsDrawerOpen,
+    visibleLatestCallMinute,
     dismissLatestCallMinute,
     setCurrentView,
   } = useSync();
@@ -69,8 +71,16 @@ export default function PanelGlobalView() {
   const [isUrgent, setIsUrgent] = useState(false);
   const [notification, setNotification] = useState(null);
 
-  // Espacio inmersivo seleccionado
+  // Espacio inmersivo seleccionado y convocatoria activa en Sala de Alineación
   const [selectedRoomId, setSelectedRoomId] = useState('alineacion');
+  const [selectedAlignmentMeetingId, setSelectedAlignmentMeetingId] = useState('');
+
+  // Reuniones con Agenda 24h en las que el usuario activo sí está convocado / es organizador / delegó Gemelo
+  const accessibleAlignmentMeetings = visibleMeetings.filter((m) => m.hasAgenda24h);
+  const selectedAlignmentMeeting =
+    accessibleAlignmentMeetings.find((m) => m.id === selectedAlignmentMeetingId) ||
+    accessibleAlignmentMeetings[0] ||
+    null;
 
   // Calcular hora base considerando perspectiva horaria
   const getSimulatedDate = () => {
@@ -178,8 +188,8 @@ export default function PanelGlobalView() {
         </div>
       )}
 
-      {/* Tarjeta Ejecutiva de Minuta Automática y Solicitudes al Finalizar Videollamada */}
-      {latestCallMinute && (
+      {/* Tarjeta Ejecutiva de Minuta Automática y Solicitudes al Finalizar Videollamada (Privacidad por Participante / Gemelo) */}
+      {visibleLatestCallMinute && (
         <div className="bg-white rounded-2xl border-2 border-indigo-200 p-5 shadow-sm space-y-3">
           <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-3">
             <div className="flex items-center space-x-2.5">
@@ -192,11 +202,11 @@ export default function PanelGlobalView() {
                     Minuta Automática Registrada
                   </span>
                   <span className="text-[11px] text-slate-400">
-                    {latestCallMinute.date} • {latestCallMinute.time}
+                    {visibleLatestCallMinute.date} • {visibleLatestCallMinute.time}
                   </span>
                 </div>
                 <h3 className="text-sm font-bold text-slate-900 mt-0.5">
-                  {latestCallMinute.title}
+                  {visibleLatestCallMinute.title}
                 </h3>
               </div>
             </div>
@@ -227,7 +237,7 @@ export default function PanelGlobalView() {
                 Acuerdos y Resumen de la Llamada:
               </span>
               <ul className="space-y-1 text-slate-700">
-                {latestCallMinute.agreements?.map((agr, idx) => (
+                {visibleLatestCallMinute.agreements?.map((agr, idx) => (
                   <li key={idx} className="flex items-start space-x-1.5">
                     <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
                     <span>{agr}</span>
@@ -240,9 +250,9 @@ export default function PanelGlobalView() {
               <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
                 Representación IA y Peticiones de Cambio:
               </span>
-              {latestCallMinute.coveredAbsentees?.length > 0 ? (
+              {visibleLatestCallMinute.coveredAbsentees?.length > 0 ? (
                 <div className="flex flex-wrap gap-1.5">
-                  {latestCallMinute.coveredAbsentees.map((abs, idx) => (
+                  {visibleLatestCallMinute.coveredAbsentees.map((abs, idx) => (
                     <span
                       key={idx}
                       className="inline-flex items-center space-x-1 text-[11px] bg-indigo-50 text-indigo-800 border border-indigo-200 px-2 py-0.5 rounded-lg font-semibold"
@@ -256,12 +266,12 @@ export default function PanelGlobalView() {
                 <p className="text-[11px] text-slate-500">Sesión directa sin ausencias delegadas.</p>
               )}
 
-              {latestCallMinute.crossSiteDependencies?.length > 0 && (
+              {visibleLatestCallMinute.crossSiteDependencies?.length > 0 && (
                 <div className="mt-2 pt-2 border-t border-slate-200 space-y-1">
                   <span className="text-[11px] font-bold text-indigo-800 block">
-                    Dependencias y bloqueos cruzados entre sedes ({latestCallMinute.crossSiteDependencies.length}):
+                    Dependencias y bloqueos cruzados entre sedes ({visibleLatestCallMinute.crossSiteDependencies.length}):
                   </span>
-                  {latestCallMinute.crossSiteDependencies.map((dep, idx) => (
+                  {visibleLatestCallMinute.crossSiteDependencies.map((dep, idx) => (
                     <p
                       key={idx}
                       className="text-[11px] text-indigo-950 bg-indigo-50/70 border border-indigo-200 rounded-lg px-2.5 py-1"
@@ -272,12 +282,12 @@ export default function PanelGlobalView() {
                 </div>
               )}
 
-              {latestCallMinute.pendingRequestsSummary?.length > 0 ? (
+              {visibleLatestCallMinute.pendingRequestsSummary?.length > 0 ? (
                 <div className="mt-2 pt-2 border-t border-slate-200 space-y-1">
                   <span className="text-[11px] font-bold text-rose-700 block">
-                    Solicitudes en Semáforo Rojo para aprobación humana ({latestCallMinute.pendingRequestsSummary.length}):
+                    Solicitudes en Semáforo Rojo para aprobación humana ({visibleLatestCallMinute.pendingRequestsSummary.length}):
                   </span>
-                  {latestCallMinute.pendingRequestsSummary.map((reqItem) => (
+                  {visibleLatestCallMinute.pendingRequestsSummary.map((reqItem) => (
                     <p key={reqItem.id} className="text-[11px] text-slate-700 bg-rose-50/70 border border-rose-200 rounded-lg px-2.5 py-1">
                       <strong>{reqItem.requesterName}:</strong> "{reqItem.text}" → Pendiente de {reqItem.representedName}.
                     </p>
@@ -763,16 +773,59 @@ export default function PanelGlobalView() {
                     </button>
                   </div>
                 </div>
+              ) : !selectedAlignmentMeeting ? (
+                <div className="bg-slate-50 border-2 border-dashed border-slate-300 rounded-2xl p-6 text-center space-y-2.5">
+                  <div className="w-10 h-10 rounded-full bg-slate-200 text-slate-600 flex items-center justify-center mx-auto">
+                    <Lock className="w-5 h-5" />
+                  </div>
+                  <h4 className="text-sm font-bold text-slate-900">
+                    Sala de Alineación — Acceso Restringido a Participantes Convocados
+                  </h4>
+                  <p className="text-xs text-slate-600 max-w-lg mx-auto">
+                    Actualmente <strong>{activeUser.name}</strong> no figura como organizador, participante invitado ni con Gemelo delegado en ninguna sesión activa con Agenda 24h.
+                  </p>
+                  <div className="pt-1">
+                    <button
+                      type="button"
+                      onClick={() => setIsMeetingsDrawerOpen(true)}
+                      className="bg-indigo-600 hover:bg-indigo-700 text-white text-xs font-bold px-4 py-2 rounded-lg transition-colors shadow-sm"
+                    >
+                      Abrir Mis Convocatorias
+                    </button>
+                  </div>
+                </div>
               ) : (
                 <div className="space-y-4">
-                  {/* Encabezado de la Sala de Alineación */}
-                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-slate-900 text-white p-3.5 rounded-xl">
-                    <div className="flex items-center space-x-2">
-                      <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
-                      <span className="text-xs font-bold uppercase tracking-wider">
-                        Sala de Alineación en Vivo
-                      </span>
+                  {/* Encabezado de la Sala de Alineación filtrada a sesiones autorizadas del usuario */}
+                  <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-3 bg-slate-900 text-white p-3.5 rounded-xl">
+                    <div className="flex flex-col sm:flex-row sm:items-center gap-2.5">
+                      <div className="flex items-center space-x-2">
+                        <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
+                        <span className="text-xs font-bold uppercase tracking-wider">
+                          Sala de Alineación en Vivo
+                        </span>
+                      </div>
+
+                      {accessibleAlignmentMeetings.length > 1 ? (
+                        <select
+                          value={selectedAlignmentMeeting.id}
+                          onChange={(e) => setSelectedAlignmentMeetingId(e.target.value)}
+                          className="text-xs bg-slate-800 border border-slate-700 text-slate-100 rounded-lg px-2.5 py-1.5 font-semibold focus:ring-1 focus:ring-indigo-400"
+                          title="Seleccionar convocatoria autorizada"
+                        >
+                          {accessibleAlignmentMeetings.map((m) => (
+                            <option key={m.id} value={m.id}>
+                              {m.title} ({m.convocadoPor || m.organizerName})
+                            </option>
+                          ))}
+                        </select>
+                      ) : (
+                        <span className="text-xs text-indigo-300 font-semibold">
+                          • {selectedAlignmentMeeting.title}
+                        </span>
+                      )}
                     </div>
+
                     <div className="flex flex-wrap items-center gap-3">
                       <div className="flex items-center space-x-2 text-xs text-slate-400">
                         <EyeOff className="w-4 h-4 text-indigo-400" />
@@ -781,14 +834,9 @@ export default function PanelGlobalView() {
                       <button
                         type="button"
                         onClick={() => {
-                          const agendaMeeting = meetings.find((m) => m.hasAgenda24h);
                           openCallRoom({
-                            id: 'room-alineacion-live',
-                            title: agendaState.title || 'Sala de Alineación — Sincronía Global',
-                            site: 'Sala Inmersiva Global',
-                            hasAgenda24h: true,
+                            ...selectedAlignmentMeeting,
                             isAlignmentRoom: true,
-                            attendees: agendaMeeting?.attendees || {},
                           });
                         }}
                         className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2 rounded-lg transition-all shadow-sm flex items-center space-x-2"
@@ -799,29 +847,41 @@ export default function PanelGlobalView() {
                     </div>
                   </div>
 
-                  {/* Avatares del equipo en la mesa inmersiva */}
+                  {/* Avatares convocados en la mesa inmersiva */}
                   <div className="bg-slate-900/95 border border-slate-800 rounded-2xl p-5 text-white space-y-5">
                     <div>
-                      <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider mb-2.5">
-                        Avatares en mesa virtual (Cámara opcional y respetada):
-                      </h4>
+                      <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-1 mb-2.5">
+                        <h4 className="text-xs font-bold text-slate-400 uppercase tracking-wider">
+                          Participantes convocados en mesa virtual (Cámara opcional y respetada):
+                        </h4>
+                        <span className="text-[11px] text-slate-400">
+                          Convocado por:{' '}
+                          <strong className="text-indigo-300">
+                            {selectedAlignmentMeeting.convocadoPor || selectedAlignmentMeeting.organizerName}
+                          </strong>
+                        </span>
+                      </div>
                       <div className="grid grid-cols-2 sm:grid-cols-4 md:grid-cols-7 gap-2.5">
-                        {teamMembers.map((member) => (
-                          <div
-                            key={member.id}
-                            className={`p-2.5 rounded-xl border flex flex-col items-center text-center space-y-1 transition-all ${
-                              member.id === activeUser.id
-                                ? 'bg-indigo-900/50 border-indigo-400 ring-2 ring-indigo-500'
-                                : 'bg-slate-800/60 border-slate-700'
-                            }`}
-                          >
-                            <div className={`w-9 h-9 rounded-full ${member.avatarColor} text-white font-black text-xs flex items-center justify-center shadow-md`}>
-                              {member.avatarInitials}
+                        {teamMembers
+                          .filter((member) =>
+                            canUserAccessMeeting(selectedAlignmentMeeting, member, teamMembers)
+                          )
+                          .map((member) => (
+                            <div
+                              key={member.id}
+                              className={`p-2.5 rounded-xl border flex flex-col items-center text-center space-y-1 transition-all ${
+                                member.id === activeUser.id
+                                  ? 'bg-indigo-900/50 border-indigo-400 ring-2 ring-indigo-500'
+                                  : 'bg-slate-800/60 border-slate-700'
+                              }`}
+                            >
+                              <div className={`w-9 h-9 rounded-full ${member.avatarColor} text-white font-black text-xs flex items-center justify-center shadow-md`}>
+                                {member.avatarInitials}
+                              </div>
+                              <span className="text-[11px] font-bold leading-tight line-clamp-1">{member.name}</span>
+                              <span className="text-[10px] text-slate-400 leading-tight">{member.baseCity}</span>
                             </div>
-                            <span className="text-[11px] font-bold leading-tight line-clamp-1">{member.name}</span>
-                            <span className="text-[10px] text-slate-400 leading-tight">{member.baseCity}</span>
-                          </div>
-                        ))}
+                          ))}
                       </div>
                     </div>
 

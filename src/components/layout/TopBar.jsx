@@ -11,7 +11,7 @@ export default function TopBar() {
     setActiveUserId,
     teamMembers,
     resetSystemData,
-    meetings,
+    visibleMeetings,
     isMeetingsDrawerOpen,
     setIsMeetingsDrawerOpen,
     isSidebarCollapsed,
@@ -24,8 +24,8 @@ export default function TopBar() {
   const [showResetConfirm, setShowResetConfirm] = useState(false);
   const settingsRef = useRef(null);
 
-  // Calcular invitaciones pendientes del integrante activo
-  const pendingInvitationsCount = meetings.filter(
+  // Calcular invitaciones pendientes únicamente de las reuniones donde el usuario activo fue convocado
+  const pendingInvitationsCount = visibleMeetings.filter(
     (m) => m.attendees && m.attendees[activeUserId] === 'pending'
   ).length;
 

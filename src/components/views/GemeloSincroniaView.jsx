@@ -37,7 +37,8 @@ import {
   VolumeX,
   KeyRound,
   Loader2,
-  Square
+  Square,
+  Lock
 } from 'lucide-react';
 
 const INTENTION_LABELS = {
@@ -58,11 +59,12 @@ const INTENTION_LABELS = {
 export default function GemeloSincroniaView() {
   const {
     activeUser,
+    currentUser,
     activeUserId,
     teamMembers,
     userReports,
     saveUserReport,
-    recentMeetings,
+    visibleRecentMeetings,
     clearRecentMeetings,
     restoreRecentMeetings,
     suggestedRequests,
@@ -70,12 +72,14 @@ export default function GemeloSincroniaView() {
     approveSuggestedRequest,
     rejectSuggestedRequest,
     postponeSuggestedRequest,
+    isUserResponsibleForRequest,
+    resolveRequestResponsible,
     twinAiEnabled,
     toggleTwinAi,
-    manualSummaries,
+    visibleManualSummaries,
     addManualSummary,
     setCurrentView,
-    meetings,
+    visibleMeetings,
     updateMeetingAttendance,
     setIsMeetingsDrawerOpen,
     aiStatus,
@@ -188,6 +192,7 @@ export default function GemeloSincroniaView() {
   const [interventionText, setInterventionText] = useState(CULTURAL_PRESETS[2].rawText);
   const [isProcessingTwin, setIsProcessingTwin] = useState(false);
   const [lastConsoleInteraction, setLastConsoleInteraction] = useState(null);
+  const [consoleHistory, setConsoleHistory] = useState([]);
   const [minuteArchivedNotice, setMinuteArchivedNotice] = useState(false);
 
   // Estados para Modo Respaldo Manual
@@ -221,13 +226,14 @@ export default function GemeloSincroniaView() {
     }, 1800);
   };
 
-  // Ejecución central de consulta al Gemelo (Groq o respaldo local silencioso)
+  // Ejecución central de consulta directa al Gemelo Digital (Groq)
   const executeTwinIntervention = async (rawMessage) => {
     const cleanMessage = (rawMessage || '').trim();
     if (!cleanMessage || isProcessingTwin) return;
 
     setIsProcessingTwin(true);
     setMinuteArchivedNotice(false);
+    setSpeechNotice('');
     handleStopSpeaking();
 
     const speaker = teamMembers.find((m) => m.id === selectedSpeakerId) || teamMembers[0];
@@ -237,43 +243,73 @@ export default function GemeloSincroniaView() {
       ? 'berlin'
       : 'guadalajara';
 
-    const result = await queryGemeloAssistant({
-      speaker,
-      originSite: originSiteKey,
-      rawText: cleanMessage,
-      activeUser,
-      userReport: userReports[activeUserId],
-      teamMembers,
-      userReports,
-    });
+    try {
+      const result = await queryGemeloAssistant({
+        speaker,
+        originSite: originSiteKey,
+        rawText: cleanMessage,
+        activeUser,
+        userReport: userReports[activeUserId],
+        teamMembers,
+        userReports,
+        conversationHistory: consoleHistory.slice(-4),
+      });
 
-    const structured = result.structuredOutput;
+      const structured = result.structuredOutput;
+      const replyText = result.mensajeConversacional || structured.mensajeVoz;
 
-    setLastConsoleInteraction({
-      speakerName: speaker.name,
-      speakerSite: speaker.baseCity,
-      rawText: cleanMessage,
-      gemeloReply: structured.mensajeVoz,
-      intencion: structured.intencion,
-      solicitudPendiente: structured.solicitudPendiente,
-      resumenMinuta: structured.resumenMinuta,
-      analysis: result.analysis,
-      wasQueuedForApproval: Boolean(result.generatedRequest),
-      provider: result.provider,
-      modelUsed: result.modelUsed,
-      timestamp: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
-    });
+      setConsoleHistory((prev) =>
+        [
+          ...prev,
+          {
+            role: 'user',
+            senderName: speaker.name,
+            senderSite: speaker.baseCity,
+            text: cleanMessage,
+          },
+          {
+            role: 'twin',
+            twinId: activeUser.id,
+            senderName: `Gemelo de ${activeUser.name}`,
+            senderSite: activeUser.baseCity,
+            text: replyText,
+            esSolicitudCambio: Boolean(result.esSolicitudCambio),
+            solicitudDetalle: result.solicitudDetalle || null,
+            nivelRiesgo: result.nivelRiesgo || 'VERDE',
+          },
+        ].slice(-4)
+      );
 
-    // Registrar en la bandeja de "Solicitudes y Aprobaciones" cuando requiere validación humana
-    if (result.generatedRequest) {
-      addSuggestedRequest(result.generatedRequest);
-    }
+      setLastConsoleInteraction({
+        speakerId: speaker.id,
+        speakerName: speaker.name,
+        speakerSite: speaker.baseCity,
+        rawText: cleanMessage,
+        gemeloReply: replyText,
+        intencion: structured.intencion,
+        solicitudPendiente: structured.solicitudPendiente,
+        resumenMinuta: structured.resumenMinuta,
+        analysis: result.analysis,
+        wasQueuedForApproval: Boolean(result.generatedRequest),
+        provider: result.provider,
+        modelUsed: result.modelUsed,
+        timestamp: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
+      });
 
-    setIsProcessingTwin(false);
+      if (result.generatedRequest) {
+        addSuggestedRequest(result.generatedRequest);
+      }
 
-    // Lectura automática en voz alta si el interruptor de voz está activo
-    if (voiceEnabled && ttsSupported && structured.mensajeVoz) {
-      handleSpeakText(structured.mensajeVoz);
+      if (voiceEnabled && ttsSupported && replyText) {
+        handleSpeakText(replyText);
+      }
+    } catch (err) {
+      setSpeechNotice(
+        err?.message ||
+          'No fue posible conectar con Groq. Verifica tu credencial en Ajustes de IA.'
+      );
+    } finally {
+      setIsProcessingTwin(false);
     }
   };
 
@@ -332,6 +368,7 @@ export default function GemeloSincroniaView() {
   const handleArchiveConsoleMinute = () => {
     if (!lastConsoleInteraction?.resumenMinuta) return;
     appendTwinMeetingMinute({
+      speakerId: lastConsoleInteraction.speakerId,
       speakerName: lastConsoleInteraction.speakerName,
       speakerSite: lastConsoleInteraction.speakerSite,
       summaryText: lastConsoleInteraction.resumenMinuta,
@@ -366,9 +403,12 @@ export default function GemeloSincroniaView() {
   };
 
   const pendingRequestsCount = suggestedRequests.filter((r) => r.status === 'pending').length;
+  const myPendingRequestsCount = suggestedRequests.filter(
+    (r) => r.status === 'pending' && isUserResponsibleForRequest(r, currentUser, teamMembers)
+  ).length;
 
-  // Reuniones delegadas al Gemelo por el usuario activo
-  const delegatedMeetings = meetings.filter(
+  // Reuniones delegadas al Gemelo por el usuario activo (filtradas por privacidad)
+  const delegatedMeetings = visibleMeetings.filter(
     (m) => m.attendees && m.attendees[activeUserId] === 'delegated_twin'
   );
 
@@ -504,11 +544,21 @@ export default function GemeloSincroniaView() {
           >
             <ShieldCheck className="w-4 h-4" />
             <span>Solicitudes y Aprobaciones</span>
-            {pendingRequestsCount > 0 && (
-              <span className="bg-indigo-600 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full">
+            {myPendingRequestsCount > 0 ? (
+              <span
+                className="bg-indigo-600 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full"
+                title="Solicitudes asignadas a tu resolución"
+              >
+                {myPendingRequestsCount}
+              </span>
+            ) : pendingRequestsCount > 0 ? (
+              <span
+                className="bg-slate-200 text-slate-600 text-[10px] font-bold px-1.5 py-0.2 rounded-full"
+                title="Solicitudes pendientes de otros responsables"
+              >
                 {pendingRequestsCount}
               </span>
-            )}
+            ) : null}
           </button>
 
           {/* Pestaña 2: Mi Reporte al Gemelo */}
@@ -581,6 +631,8 @@ export default function GemeloSincroniaView() {
               const isApproved = req.status === 'approved';
               const isRejected = req.status === 'rejected';
               const isPostponed = req.status === 'postponed';
+              const responsible = resolveRequestResponsible(req, teamMembers);
+              const isResponsible = isUserResponsibleForRequest(req, currentUser, teamMembers);
 
               return (
                 <div
@@ -595,7 +647,7 @@ export default function GemeloSincroniaView() {
                       : 'bg-white border-slate-200 shadow-sm'
                   }`}
                 >
-                  {/* Encabezado: Solicitante y Sede */}
+                  {/* Encabezado: Solicitante, Sede y Responsable Asignado */}
                   <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 border-b border-slate-100 pb-2.5">
                     <div>
                       <div className="flex items-center flex-wrap gap-2">
@@ -620,7 +672,10 @@ export default function GemeloSincroniaView() {
                         </span>
                       </div>
                       <p className="text-[11px] text-slate-500 mt-0.5">
-                        Registrado: {req.createdAt} • Contacto: {req.requesterEmail}
+                        Registrado: {req.createdAt} • Contacto: {req.requesterEmail} • Responsable asignado:{' '}
+                        <strong className={isResponsible ? 'text-indigo-700' : 'text-slate-700'}>
+                          {responsible.name}
+                        </strong>
                       </p>
                     </div>
 
@@ -702,38 +757,49 @@ export default function GemeloSincroniaView() {
                     </div>
                   )}
 
-                  {/* Acciones Obligatorias: Confirmar / Solicitar detalles (Correo) / Rechazar */}
+                  {/* Control RBAC Estricto: Botones exclusivos para el responsable auténtico */}
                   {isPending && (
                     <div className="flex flex-wrap items-center justify-end gap-2 pt-2 border-t border-slate-100">
-                      <button
-                        onClick={() => rejectSuggestedRequest(req.id)}
-                        className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-rose-600 transition-colors"
-                      >
-                        Rechazar
-                      </button>
+                      {isResponsible ? (
+                        <>
+                          <button
+                            onClick={() => rejectSuggestedRequest(req.id)}
+                            className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-rose-600 transition-colors"
+                          >
+                            Rechazar
+                          </button>
 
-                      <button
-                        onClick={() => postponeSuggestedRequest(req.id)}
-                        className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-amber-700 transition-colors"
-                      >
-                        Posponer
-                      </button>
+                          <button
+                            onClick={() => postponeSuggestedRequest(req.id)}
+                            className="px-3 py-1.5 rounded-lg border border-slate-200 text-xs font-semibold text-slate-600 hover:bg-slate-100 hover:text-amber-700 transition-colors"
+                          >
+                            Posponer
+                          </button>
 
-                      <button
-                        onClick={() => handleOpenEmailModal(req)}
-                        className="px-3 py-1.5 rounded-lg border border-indigo-200 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition-colors flex items-center space-x-1.5"
-                      >
-                        <Mail className="w-3.5 h-3.5" />
-                        <span>Solicitar detalles por correo</span>
-                      </button>
+                          <button
+                            onClick={() => handleOpenEmailModal(req)}
+                            className="px-3 py-1.5 rounded-lg border border-indigo-200 text-xs font-semibold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 transition-colors flex items-center space-x-1.5"
+                          >
+                            <Mail className="w-3.5 h-3.5" />
+                            <span>Solicitar detalles por correo</span>
+                          </button>
 
-                      <button
-                        onClick={() => approveSuggestedRequest(req.id)}
-                        className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-4 py-1.5 rounded-lg transition-colors shadow-sm flex items-center space-x-1.5"
-                      >
-                        <CheckCircle2 className="w-3.5 h-3.5" />
-                        <span>Confirmar / Aprobar</span>
-                      </button>
+                          <button
+                            onClick={() => approveSuggestedRequest(req.id)}
+                            className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-4 py-1.5 rounded-lg transition-colors shadow-sm flex items-center space-x-1.5"
+                          >
+                            <CheckCircle2 className="w-3.5 h-3.5" />
+                            <span>Confirmar / Aprobar</span>
+                          </button>
+                        </>
+                      ) : (
+                        <span className="inline-flex items-center space-x-1.5 px-3 py-1.5 rounded-lg bg-slate-50 text-slate-600 border border-slate-200 text-[11px] font-medium">
+                          <Lock className="w-3.5 h-3.5 text-slate-400 shrink-0" />
+                          <span>
+                            Pendiente de resolución por: <strong className="text-slate-800">{responsible.name}</strong>
+                          </span>
+                        </span>
+                      )}
                     </div>
                   )}
 
@@ -1285,12 +1351,12 @@ export default function GemeloSincroniaView() {
                   </div>
                 </form>
 
-                {manualSummaries.length > 0 && (
+                {visibleManualSummaries.length > 0 && (
                   <div className="space-y-2 pt-2 border-t border-slate-200">
                     <span className="text-[10px] font-bold text-slate-700 uppercase">
                       Minutas Manuales Registradas:
                     </span>
-                    {manualSummaries.map((m) => (
+                    {visibleManualSummaries.map((m) => (
                       <div key={m.id} className="p-2.5 rounded-lg bg-slate-50 border border-slate-200 text-[11px] space-y-0.5">
                         <div className="flex justify-between font-bold text-slate-800">
                           <span>{m.authorName} ({m.authorCity})</span>
@@ -1306,7 +1372,7 @@ export default function GemeloSincroniaView() {
             )}
           </div>
 
-          {/* SECCIÓN B: Resumen de Reuniones Recientes */}
+          {/* SECCIÓN B: Resumen de Reuniones Recientes (Filtrado por Privacidad) */}
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
             <div className="flex items-center justify-between border-b border-slate-100 pb-3">
               <div className="flex items-center space-x-2">
@@ -1317,11 +1383,11 @@ export default function GemeloSincroniaView() {
               </div>
 
               <div className="flex items-center space-x-2">
-                {recentMeetings.length > 0 ? (
+                {visibleRecentMeetings.length > 0 ? (
                   <button
                     onClick={clearRecentMeetings}
                     className="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:text-rose-600 hover:bg-rose-50 text-xs font-semibold transition-colors flex items-center space-x-1"
-                    title="Limpiar historial de minutas recientes"
+                    title="Limpiar historial de tus minutas recientes"
                   >
                     <Trash2 className="w-3 h-3" />
                     <span>Limpiar historial</span>
@@ -1339,17 +1405,17 @@ export default function GemeloSincroniaView() {
             </div>
 
             {/* Estado vacío claro con texto oficial */}
-            {recentMeetings.length === 0 ? (
+            {visibleRecentMeetings.length === 0 ? (
               <div className="py-10 px-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 flex flex-col items-center justify-center text-center space-y-1.5">
                 <FileText className="w-8 h-8 text-slate-300" />
                 <h4 className="text-xs font-bold text-slate-700">Sin reuniones recientes</h4>
                 <p className="text-[11px] text-slate-500 max-w-sm">
-                  No se han registrado sesiones tácticas en este periodo. Cuando se efectúe una reunión asíncrona, el Gemelo archivará aquí su minuta automáticamente.
+                  No cuentas con sesiones tácticas registradas como participante presente ni cubiertas por tu Gemelo en este periodo.
                 </p>
               </div>
             ) : (
               <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {recentMeetings.map((meet) => (
+                {visibleRecentMeetings.map((meet) => (
                   <div
                     key={meet.id}
                     className="rounded-xl border border-slate-200 p-4 bg-slate-50/40 hover:bg-white hover:border-indigo-200 transition-all text-xs space-y-2.5"

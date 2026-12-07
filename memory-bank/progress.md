@@ -87,6 +87,18 @@
   - Reubicación de la totalidad de los **43 Hooks** (`useSync`, 20 `useState`, 13 `useRef`, 5 `useMemo` —incluyendo `activeLeadingTag` que antes estaba en la línea ~974 después del retorno anticipado— y 4 `useEffect`) al inicio absoluto e incondicional del componente.
   - Guardas y valores por defecto seguros (`[]`, `''`) en todos los `useMemo` cuando `activeCallMeeting` es `null`, ubicando `if (!activeCallMeeting) return null;` únicamente después de declarar y llamar todos los hooks.
   - Verificación de ejecución idéntica de 43 hooks tanto con el modal cerrado como abierto y compilación limpia con `npm run build` (1.62s).
+- [x] **Refactorización Conversacional Directa con Groq (`temperature: 0.6`) y Esquema JSON Estricto (`gemeloService.js` y `CallRoomModal.jsx`):**
+  - Eliminación absoluta de `buildContingencyFallbackResponse`, interceptores regex de palabras clave y cadenas estáticas prefabricadas (*"Desde la sede de..."*, *"le comparto tu comentario en la minuta"*).
+  - Envío directo a `${baseUrl}/chat/completions` con `temperature: 0.6`, `response_format: { type: "json_object" }` y ventana móvil de los **últimos 4 mensajes** del historial para continuidad y variedad léxica.
+  - Caché de disponibilidad de modelos en Groq: intenta `llama-3.3-70b-versatile` y encadena automáticamente hacia los modelos activos de la organización en Groq (`openai/gpt-oss-120b`, `qwen/qwen3.8-27b`, `openai/gpt-oss-20b`) recordando modelos con HTTP 404 para evitar fallos repetidos.
+  - Nuevo System Prompt de colega corporativo formal y empático (`Gemelo Digital de [Nombre] ([Rol], en [Sede])`) con relojes reales por huso horario, respuestas honestas ante consultas informativas de fechas/avance (`esSolicitudCambio: false`, `VERDE`) y rechazo educado con Semáforo Rojo únicamente ante modificaciones formales de fechas pactadas, alcance o especificaciones (`esSolicitudCambio: true`, `solicitudDetalle` conciso, `ROJO`).
+  - Salida estandarizada `{ mensajeConversacional, esSolicitudCambio, solicitudDetalle, nivelRiesgo }` verificada con `npm run build` (1.61s) y batería de 5 turnos reales contra la API de Groq.
+- [x] **Control de Acceso Basado en Responsable (RBAC) y Privacidad Estricta de Reuniones y Minutas:**
+  - Creación de `src/utils/accessControl.js` e integración en `src/context/SyncContext.jsx` con migración retrocompatible de datos en `localStorage` (`convocadoPor`, `participantes`, `responsable`, `destinatario`).
+  - Restricción de aprobación humana en `GemeloSincroniaView.jsx`: botones `Confirmar / Aprobar`, `Posponer` y `Rechazar` visibles y ejecutables únicamente por el responsable auténtico; usuarios ajenos (ej. Fernando Garrido viendo una solicitud de Jorge Moranchel) ven la insignia `"Pendiente de resolución por: [Nombre del Responsable]"`.
+  - Privacidad estricta de convocatorias, botón `"Iniciar / Unirse a Videollamada"` y Sala de Alineación (`MeetingsDrawer.jsx`, `TopBar.jsx`, `PanelGlobalView.jsx`, `CallRoomModal.jsx`) limitada al organizador (`convocadoPor`), participantes convocados (`participantes`) o representados por Gemelo delegado.
+  - Filtrado de `"Minuta Automática Registrada"` en `PanelGlobalView.jsx` y `"Resumen de Reuniones Recientes"` en `GemeloSincroniaView.jsx` exclusivamente para asistentes presentes y representados por su Gemelo Digital, manteniendo el **Tablero por Valor** 100% público para todo el equipo.
+  - Compilación limpia verificada con `npm run build` (1.68s) y validación de escenarios con Fernando Garrido y las 7 pruebas funcionales.
 
 ## En Curso / Próximos Hitos
 - [x] Validación integral de las 7 pruebas funcionales y sincronización transversal entre los 4 módulos de SYNC 2030.

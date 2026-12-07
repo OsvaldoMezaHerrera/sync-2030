@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { useSync } from '../../context/SyncContext';
 import {
   Calendar,
@@ -8,14 +8,11 @@ import {
   Shield,
   ShieldAlert,
   Bot,
-  UserCheck,
   Plus,
   Send,
-  AlertCircle,
   Users,
-  ChevronDown,
-  ChevronUp,
-  Video
+  Video,
+  Lock
 } from 'lucide-react';
 
 export default function MeetingsDrawer({ isOpen, onClose }) {
@@ -23,7 +20,7 @@ export default function MeetingsDrawer({ isOpen, onClose }) {
     activeUser,
     activeUserId,
     teamMembers,
-    meetings,
+    visibleMeetings,
     updateMeetingAttendance,
     createMeeting,
     openCallRoom,
@@ -35,10 +32,16 @@ export default function MeetingsDrawer({ isOpen, onClose }) {
   const [newUtcTime, setNewUtcTime] = useState('13:00 UTC');
   const [newHasAgenda, setNewHasAgenda] = useState(true);
   const [newTopics, setNewTopics] = useState('');
-  const [selectedParticipants, setSelectedParticipants] = useState(
-    teamMembers.map(m => m.id)
-  );
+  const [selectedParticipants, setSelectedParticipants] = useState([activeUserId]);
   const [creationNotice, setCreationNotice] = useState(false);
+
+  // Sincronizar sede y asegurar que el organizador esté incluido al cambiar de usuario activo
+  useEffect(() => {
+    setNewSite(activeUser.baseCity);
+    setSelectedParticipants((prev) =>
+      prev.includes(activeUserId) ? prev : [activeUserId, ...prev]
+    );
+  }, [activeUserId, activeUser.baseCity]);
 
   if (!isOpen) return null;
 
@@ -95,10 +98,10 @@ export default function MeetingsDrawer({ isOpen, onClose }) {
   };
 
   const toggleParticipant = (memberId) => {
+    // El organizador siempre permanece incluido en su propia convocatoria
+    if (memberId === activeUserId) return;
     if (selectedParticipants.includes(memberId)) {
-      if (selectedParticipants.length > 1) {
-        setSelectedParticipants(selectedParticipants.filter(id => id !== memberId));
-      }
+      setSelectedParticipants(selectedParticipants.filter((id) => id !== memberId));
     } else {
       setSelectedParticipants([...selectedParticipants, memberId]);
     }
@@ -225,29 +228,62 @@ export default function MeetingsDrawer({ isOpen, onClose }) {
 
                   {/* Participantes */}
                   <div>
-                    <label className="block font-bold text-slate-700 mb-1 flex items-center justify-between">
-                      <span>Participantes Convocados:</span>
-                      <span className="text-[10px] text-indigo-600 font-normal">
-                        {selectedParticipants.length} seleccionados
-                      </span>
-                    </label>
-                    <div className="max-h-28 overflow-y-auto bg-white border border-slate-300 rounded-lg p-2 space-y-1">
-                      {teamMembers.map(member => (
-                        <label
-                          key={member.id}
-                          className="flex items-center space-x-2 text-[11px] text-slate-700 cursor-pointer hover:bg-slate-50 p-1 rounded"
+                    <div className="flex items-center justify-between mb-1">
+                      <label className="font-bold text-slate-700">
+                        Participantes Convocados:
+                      </label>
+                      <div className="flex items-center space-x-2 text-[10px]">
+                        <button
+                          type="button"
+                          onClick={() => setSelectedParticipants(teamMembers.map((m) => m.id))}
+                          className="text-indigo-600 hover:text-indigo-800 font-semibold"
                         >
-                          <input
-                            type="checkbox"
-                            checked={selectedParticipants.includes(member.id)}
-                            onChange={() => toggleParticipant(member.id)}
-                            className="rounded text-indigo-600 focus:ring-indigo-500 w-3.5 h-3.5"
-                          />
-                          <span className="font-medium truncate">{member.name}</span>
-                          <span className="text-[10px] text-slate-400">({member.baseCity})</span>
-                        </label>
-                      ))}
+                          Todos
+                        </button>
+                        <span className="text-slate-300">|</span>
+                        <button
+                          type="button"
+                          onClick={() => setSelectedParticipants([activeUserId])}
+                          className="text-slate-500 hover:text-slate-700 font-semibold"
+                        >
+                          Solo organizador
+                        </button>
+                      </div>
                     </div>
+                    <div className="max-h-32 overflow-y-auto bg-white border border-slate-300 rounded-lg p-2 space-y-1">
+                      {teamMembers.map((member) => {
+                        const isOrganizer = member.id === activeUserId;
+                        return (
+                          <label
+                            key={member.id}
+                            className={`flex items-center justify-between text-[11px] text-slate-700 p-1 rounded ${
+                              isOrganizer ? 'bg-indigo-50/60 cursor-default' : 'cursor-pointer hover:bg-slate-50'
+                            }`}
+                          >
+                            <span className="flex items-center space-x-2 truncate">
+                              <input
+                                type="checkbox"
+                                checked={selectedParticipants.includes(member.id)}
+                                disabled={isOrganizer}
+                                onChange={() => toggleParticipant(member.id)}
+                                className="rounded text-indigo-600 focus:ring-indigo-500 w-3.5 h-3.5"
+                              />
+                              <span className="font-medium truncate">{member.name}</span>
+                              <span className="text-[10px] text-slate-400">({member.baseCity})</span>
+                            </span>
+                            {isOrganizer && (
+                              <span className="text-[9px] font-bold text-indigo-700 bg-indigo-100 px-1.5 py-0.2 rounded">
+                                Organizador
+                              </span>
+                            )}
+                          </label>
+                        );
+                      })}
+                    </div>
+                    <p className="text-[10px] text-slate-500 mt-1 flex items-center space-x-1">
+                      <Lock className="w-3 h-3 text-slate-400 shrink-0" />
+                      <span>Solo los integrantes marcados podrán ver la reunión, entrar a la sala y consultar su minuta.</span>
+                    </p>
                   </div>
 
                   {/* Gobernanza de Agenda 24h */}
@@ -306,25 +342,27 @@ export default function MeetingsDrawer({ isOpen, onClose }) {
               </div>
             ) : null}
 
-            {/* Listado de Reuniones */}
+            {/* Listado de Reuniones (Filtrado por Privacidad Estricta) */}
             <div className="space-y-3">
               <div className="flex items-center justify-between text-xs text-slate-500">
-                <span className="font-bold uppercase tracking-wider text-[10px]">
-                  Reuniones Convocadas ({meetings.length})
+                <span className="font-bold uppercase tracking-wider text-[10px] flex items-center space-x-1">
+                  <Lock className="w-3 h-3 text-indigo-500" />
+                  <span>Mis Convocatorias ({visibleMeetings.length})</span>
                 </span>
                 <span className="text-[11px]">Zona: {activeUser.baseCity}</span>
               </div>
 
-              {meetings.length === 0 ? (
+              {visibleMeetings.length === 0 ? (
                 <div className="p-8 text-center border border-dashed rounded-xl text-slate-400 text-xs">
-                  No hay convocatorias activas en este periodo.
+                  No tienes convocatorias asignadas como organizador ni participante invitado en este periodo.
                 </div>
               ) : (
-                meetings.map((meeting) => {
+                visibleMeetings.map((meeting) => {
                   const currentStatus = meeting.attendees?.[activeUserId] || 'pending';
                   const isDelegated = currentStatus === 'delegated_twin';
                   const isAttending = currentStatus === 'attending';
                   const localTime = getMeetingLocalTime(meeting);
+                  const organizerDisplay = meeting.convocadoPor || meeting.organizerName;
 
                   return (
                     <div
@@ -344,7 +382,7 @@ export default function MeetingsDrawer({ isOpen, onClose }) {
                             {meeting.title}
                           </h4>
                           <p className="text-[11px] text-slate-500 mt-0.5">
-                            Convocado por <strong className="text-slate-700">{meeting.organizerName}</strong> · {meeting.site}
+                            Convocado por <strong className="text-slate-700">{organizerDisplay}</strong> · {meeting.site}
                           </p>
                         </div>
 
@@ -379,6 +417,17 @@ export default function MeetingsDrawer({ isOpen, onClose }) {
                           {meeting.utcTime}
                         </span>
                       </div>
+
+                      {/* Lista de convocados explícitos */}
+                      {Array.isArray(meeting.participantes) && meeting.participantes.length > 0 && (
+                        <div className="flex items-start space-x-1.5 text-[10px] text-slate-500 bg-slate-50/70 px-2.5 py-1.5 rounded-lg border border-slate-200/60">
+                          <Users className="w-3.5 h-3.5 text-slate-400 shrink-0 mt-0.2" />
+                          <span>
+                            <strong className="text-slate-700">Convocados ({meeting.participantes.length}):</strong>{' '}
+                            {meeting.participantes.join(', ')}
+                          </span>
+                        </div>
+                      )}
 
                       {/* Temas de agenda */}
                       {meeting.agendaTopics && meeting.agendaTopics.length > 0 && (

@@ -25,6 +25,16 @@ import {
   validateEntryRule,
   validateWipLimit
 } from '../utils/boardRules';
+import {
+  normalizeSuggestedRequest,
+  isUserResponsibleForRequest,
+  resolveRequestResponsible,
+  normalizeMeetingRecord,
+  canUserAccessMeeting,
+  canUserViewMinute,
+  canUserViewManualSummary,
+  findTeamMember
+} from '../utils/accessControl';
 
 const LOCAL_STORAGE_KEY = 'sync2030_state_v4';
 
@@ -42,6 +52,20 @@ export function SyncProvider({ children }) {
     }
     return 'osvaldo-meza';
   });
+
+  // Usuario activo resuelto (con alias `nombre` para RBAC)
+  const activeUser = useMemo(
+    () => TEAM_MEMBERS.find((m) => m.id === activeUserId) || TEAM_MEMBERS[0],
+    [activeUserId]
+  );
+
+  const currentUser = useMemo(
+    () => ({
+      ...activeUser,
+      nombre: activeUser.name,
+    }),
+    [activeUser]
+  );
 
   // 2. Vista de navegación actual
   const [currentView, setCurrentView] = useState('panel-global');
@@ -148,16 +172,22 @@ export function SyncProvider({ children }) {
     return INITIAL_MEETINGS_HISTORY;
   });
 
-  // 6.3 Solicitudes y Cambios Sugeridos (Aprobación Humana)
+  // 6.3 Solicitudes y Cambios Sugeridos (Aprobación Humana con RBAC por responsable)
   const [suggestedRequests, setSuggestedRequests] = useState(() => {
     const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.suggestedRequests)) return parsed.suggestedRequests;
+        if (Array.isArray(parsed.suggestedRequests)) {
+          return parsed.suggestedRequests.map((req) =>
+            normalizeSuggestedRequest(req, TEAM_MEMBERS)
+          );
+        }
       } catch (e) {}
     }
-    return INITIAL_SUGGESTED_REQUESTS;
+    return INITIAL_SUGGESTED_REQUESTS.map((req) =>
+      normalizeSuggestedRequest(req, TEAM_MEMBERS)
+    );
   });
 
   // 6.4 Motor de IA vs Respaldo Manual
@@ -201,7 +231,7 @@ export function SyncProvider({ children }) {
   };
 
   // Anexar minuta generada por el Gemelo al historial de reuniones recientes
-  const appendTwinMeetingMinute = ({ speakerName, speakerSite, summaryText }) => {
+  const appendTwinMeetingMinute = ({ speakerId, speakerName, speakerSite, summaryText }) => {
     if (!summaryText || !summaryText.trim()) return;
     const now = new Date();
     const formattedDate = now.toLocaleDateString('es-MX', {
@@ -214,14 +244,24 @@ export function SyncProvider({ children }) {
       minute: '2-digit',
     });
 
+    const speakerMember = findTeamMember(speakerId || speakerName, TEAM_MEMBERS);
+
     const newEntry = {
       id: `meet-twin-${Date.now()}`,
       title: `Sincronía Asíncrona con ${speakerName} (${speakerSite})`,
       date: formattedDate,
       time: `${formattedTime} (Sesión asistida)`,
-      participants: [{ name: speakerName, site: speakerSite, role: 'Participante en sesión' }],
+      participants: [
+        {
+          id: speakerMember?.id || speakerId || null,
+          name: speakerMember?.name || speakerName,
+          site: speakerSite,
+          role: speakerMember?.role || 'Participante en sesión',
+        },
+      ],
       coveredAbsentees: [
         {
+          id: activeUser.id,
           name: activeUser.name,
           site: activeUser.baseCity,
           reason: 'Representación informativa por Gemelo de Sincronía',
@@ -238,16 +278,18 @@ export function SyncProvider({ children }) {
     setRecentMeetings((prev) => [newEntry, ...prev]);
   };
 
-  // 7. Bandeja de Convocatorias a Reuniones
+  // 7. Bandeja de Convocatorias a Reuniones (normalizada con convocadoPor y participantes)
   const [meetings, setMeetings] = useState(() => {
     const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.meetings)) return parsed.meetings;
+        if (Array.isArray(parsed.meetings)) {
+          return parsed.meetings.map((m) => normalizeMeetingRecord(m, TEAM_MEMBERS));
+        }
       } catch (e) {}
     }
-    return INITIAL_MEETING_INVITATIONS;
+    return INITIAL_MEETING_INVITATIONS.map((m) => normalizeMeetingRecord(m, TEAM_MEMBERS));
   });
 
   const [isMeetingsDrawerOpen, setIsMeetingsDrawerOpen] = useState(false);
@@ -265,9 +307,16 @@ export function SyncProvider({ children }) {
     return null;
   });
 
+  // Privacidad estricta: solo puede abrir sala quien es organizador, participante invitado o delegó Gemelo
   const openCallRoom = (meetingPayload) => {
+    if (!meetingPayload) return false;
+    const normalizedPayload = normalizeMeetingRecord(meetingPayload, TEAM_MEMBERS);
+    if (!canUserAccessMeeting(normalizedPayload, currentUser, TEAM_MEMBERS)) {
+      return false;
+    }
     setIsMeetingsDrawerOpen(false);
-    setActiveCallMeeting(meetingPayload);
+    setActiveCallMeeting(normalizedPayload);
+    return true;
   };
 
   const closeCallRoom = () => {
@@ -277,6 +326,34 @@ export function SyncProvider({ children }) {
   const dismissLatestCallMinute = () => {
     setLatestCallMinute(null);
   };
+
+  // Si se cambia de usuario activo mientras hay una sala abierta sin autorización, cerrar acceso de inmediato
+  useEffect(() => {
+    if (activeCallMeeting && !canUserAccessMeeting(activeCallMeeting, currentUser, TEAM_MEMBERS)) {
+      setActiveCallMeeting(null);
+    }
+  }, [activeCallMeeting, currentUser]);
+
+  // Selectores filtrados por privacidad estricta para el usuario activo en sesión
+  const visibleMeetings = useMemo(
+    () => meetings.filter((m) => canUserAccessMeeting(m, currentUser, TEAM_MEMBERS)),
+    [meetings, currentUser]
+  );
+
+  const visibleRecentMeetings = useMemo(
+    () => recentMeetings.filter((minute) => canUserViewMinute(minute, currentUser)),
+    [recentMeetings, currentUser]
+  );
+
+  const visibleLatestCallMinute = useMemo(
+    () => (canUserViewMinute(latestCallMinute, currentUser) ? latestCallMinute : null),
+    [latestCallMinute, currentUser]
+  );
+
+  const visibleManualSummaries = useMemo(
+    () => manualSummaries.filter((summary) => canUserViewManualSummary(summary, currentUser)),
+    [manualSummaries, currentUser]
+  );
 
   // 8. MÓDULO 4: MEDICIÓN DE APLICACIÓN E IMPACTO
   // 8.1 Las 8 prácticas ponderadas
@@ -490,9 +567,6 @@ export function SyncProvider({ children }) {
     auditLogs,
   ]);
 
-  // Usuario activo resuelto
-  const activeUser = TEAM_MEMBERS.find(m => m.id === activeUserId) || TEAM_MEMBERS[0];
-
   // Métodos de gestión de datos
   const resetSystemData = () => {
     localStorage.removeItem(LOCAL_STORAGE_KEY);
@@ -516,10 +590,14 @@ export function SyncProvider({ children }) {
     setCards(INITIAL_CARDS);
     setUserReports(MEMBER_DEFAULT_REPORTS);
     setRecentMeetings(INITIAL_MEETINGS_HISTORY);
-    setSuggestedRequests(INITIAL_SUGGESTED_REQUESTS);
+    setSuggestedRequests(
+      INITIAL_SUGGESTED_REQUESTS.map((req) => normalizeSuggestedRequest(req, TEAM_MEMBERS))
+    );
     setTwinAiEnabled(true);
     setManualSummaries([]);
-    setMeetings(INITIAL_MEETING_INVITATIONS);
+    setMeetings(
+      INITIAL_MEETING_INVITATIONS.map((m) => normalizeMeetingRecord(m, TEAM_MEMBERS))
+    );
     setActiveCallMeeting(null);
     setLatestCallMinute(null);
     setPractices(PRACTICES_SEED);
@@ -564,24 +642,35 @@ export function SyncProvider({ children }) {
     }));
   };
 
-  // Limpiar y restaurar historial de reuniones
+  // Limpiar y restaurar historial de reuniones (afecta únicamente las minutas visibles del usuario en sesión)
   const clearRecentMeetings = () => {
-    setRecentMeetings([]);
+    setRecentMeetings((prev) => prev.filter((minute) => !canUserViewMinute(minute, currentUser)));
   };
 
   const restoreRecentMeetings = () => {
-    setRecentMeetings(INITIAL_MEETINGS_HISTORY);
+    setRecentMeetings((prev) => {
+      const existingIds = new Set(prev.map((m) => m.id));
+      const missingSeeds = INITIAL_MEETINGS_HISTORY.filter((m) => !existingIds.has(m.id));
+      return [...prev, ...missingSeeds];
+    });
   };
 
-  // Agregar nueva solicitud sugerida a la bandeja
+  // Agregar nueva solicitud sugerida a la bandeja (normalizada con responsable auténtico)
   const addSuggestedRequest = (req) => {
-    setSuggestedRequests(prev => [req, ...prev]);
+    const normalized = normalizeSuggestedRequest(req, TEAM_MEMBERS);
+    setSuggestedRequests((prev) => [normalized, ...prev]);
   };
 
-  // Candado de Aprobación Humana: Confirmar / Aprobar
+  // Candado de Aprobación Humana (RBAC estricto): Solo el responsable auténtico puede Confirmar / Aprobar
   const approveSuggestedRequest = (requestId, customNote = null) => {
-    setSuggestedRequests(prev =>
-      prev.map(r => {
+    const targetReq = suggestedRequests.find((r) => r.id === requestId);
+    if (!targetReq) return { success: false, reason: 'NOT_FOUND' };
+    if (!isUserResponsibleForRequest(targetReq, currentUser, TEAM_MEMBERS)) {
+      return { success: false, reason: 'UNAUTHORIZED' };
+    }
+
+    setSuggestedRequests((prev) =>
+      prev.map((r) => {
         if (r.id === requestId) {
           return {
             ...r,
@@ -596,10 +685,9 @@ export function SyncProvider({ children }) {
     );
 
     // Sincronizar en el Tablero por Valor si hay tarjeta vinculada
-    const targetReq = suggestedRequests.find(r => r.id === requestId);
-    if (targetReq && targetReq.targetCardId) {
-      setCards(prevCards =>
-        prevCards.map(c => {
+    if (targetReq.targetCardId) {
+      setCards((prevCards) =>
+        prevCards.map((c) => {
           if (c.id === targetReq.targetCardId) {
             const isRed = targetReq.riskLevel === 'rojo';
             const neutralAmb = isRed ? calculateNeutralAmbassador(c.sites) : c.neutralAmbassador;
@@ -617,6 +705,8 @@ export function SyncProvider({ children }) {
         })
       );
     }
+
+    return { success: true };
   };
 
   // MÓDULO 3: GOBERNANZA Y GESTIÓN DEL TABLERO POR VALOR
@@ -799,10 +889,16 @@ export function SyncProvider({ children }) {
     return { success: true };
   };
 
-  // Candado de Aprobación Humana: Rechazar
+  // Candado de Aprobación Humana (RBAC estricto): Solo el responsable auténtico puede Rechazar
   const rejectSuggestedRequest = (requestId, reason = '') => {
-    setSuggestedRequests(prev =>
-      prev.map(r => {
+    const targetReq = suggestedRequests.find((r) => r.id === requestId);
+    if (!targetReq) return { success: false, reason: 'NOT_FOUND' };
+    if (!isUserResponsibleForRequest(targetReq, currentUser, TEAM_MEMBERS)) {
+      return { success: false, reason: 'UNAUTHORIZED' };
+    }
+
+    setSuggestedRequests((prev) =>
+      prev.map((r) => {
         if (r.id === requestId) {
           return {
             ...r,
@@ -815,12 +911,19 @@ export function SyncProvider({ children }) {
         return r;
       })
     );
+    return { success: true };
   };
 
-  // Candado de Aprobación Humana: Posponer
+  // Candado de Aprobación Humana (RBAC estricto): Solo el responsable auténtico puede Posponer
   const postponeSuggestedRequest = (requestId) => {
-    setSuggestedRequests(prev =>
-      prev.map(r => {
+    const targetReq = suggestedRequests.find((r) => r.id === requestId);
+    if (!targetReq) return { success: false, reason: 'NOT_FOUND' };
+    if (!isUserResponsibleForRequest(targetReq, currentUser, TEAM_MEMBERS)) {
+      return { success: false, reason: 'UNAUTHORIZED' };
+    }
+
+    setSuggestedRequests((prev) =>
+      prev.map((r) => {
         if (r.id === requestId) {
           return {
             ...r,
@@ -832,6 +935,7 @@ export function SyncProvider({ children }) {
         return r;
       })
     );
+    return { success: true };
   };
 
   // Alternar motor de IA del Gemelo
@@ -843,8 +947,10 @@ export function SyncProvider({ children }) {
   const addManualSummary = ({ keyPoints, decisions, nextActions }) => {
     const newSummary = {
       id: `manual-${Date.now()}`,
+      authorId: activeUser.id,
       authorName: activeUser.name,
       authorCity: activeUser.baseCity,
+      participants: [{ id: activeUser.id, name: activeUser.name, site: activeUser.baseCity }],
       timestamp: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
       date: new Date().toLocaleDateString('es-ES', { day: '2-digit', month: 'short', year: 'numeric' }),
       keyPoints,
@@ -855,11 +961,12 @@ export function SyncProvider({ children }) {
     setManualSummaries(prev => [newSummary, ...prev]);
   };
 
-  // 7. Gestión de Reuniones e Invitaciones (Bandeja / Drawer)
+  // 7. Gestión de Reuniones e Invitaciones (Bandeja / Drawer con privacidad estricta)
   const updateMeetingAttendance = (meetingId, memberId, newStatus) => {
-    setMeetings(prev =>
-      prev.map(m => {
-        if (m.id === meetingId) {
+    if (memberId !== activeUserId) return;
+    setMeetings((prev) =>
+      prev.map((m) => {
+        if (m.id === meetingId && canUserAccessMeeting(m, currentUser, TEAM_MEMBERS)) {
           return {
             ...m,
             attendees: {
@@ -889,28 +996,40 @@ export function SyncProvider({ children }) {
       tokio: '22:00 JST',
     };
 
+    const explicitIds = Array.from(
+      new Set([activeUserId, ...(Array.isArray(participantIds) ? participantIds : [])])
+    );
+
+    const invitedMembers = TEAM_MEMBERS.filter((member) => explicitIds.includes(member.id));
     const initialAttendees = {};
-    TEAM_MEMBERS.forEach(member => {
-      if (participantIds.length === 0 || participantIds.includes(member.id)) {
-        initialAttendees[member.id] = member.id === activeUserId ? 'attending' : 'pending';
-      }
+    invitedMembers.forEach((member) => {
+      initialAttendees[member.id] = member.id === activeUserId ? 'attending' : 'pending';
     });
 
-    const newMeeting = {
-      id: `meet-inv-${Date.now()}`,
-      title: title || 'Alineación Asíncrona Extraordinaria',
-      organizerId: activeUserId,
-      organizerName: activeUser.name,
-      site,
-      utcTime,
-      localTimes: defaultLocalTimes,
-      hasAgenda24h,
-      agendaTopics: agendaTopics.length > 0 ? agendaTopics : ['Puntos de sincronía operativa sin sobreasignación'],
-      attendees: initialAttendees,
-      createdAt: 'Hace un momento',
-    };
+    const newMeeting = normalizeMeetingRecord(
+      {
+        id: `meet-inv-${Date.now()}`,
+        title: title || 'Alineación Asíncrona Extraordinaria',
+        organizerId: activeUserId,
+        organizerName: activeUser.name,
+        convocadoPor: activeUser.name,
+        site,
+        utcTime,
+        localTimes: defaultLocalTimes,
+        hasAgenda24h,
+        agendaTopics:
+          agendaTopics.length > 0
+            ? agendaTopics
+            : ['Puntos de sincronía operativa sin sobreasignación'],
+        participantes: invitedMembers.map((m) => m.name),
+        participanteIds: invitedMembers.map((m) => m.id),
+        attendees: initialAttendees,
+        createdAt: 'Hace un momento',
+      },
+      TEAM_MEMBERS
+    );
 
-    setMeetings(prev => [newMeeting, ...prev]);
+    setMeetings((prev) => [newMeeting, ...prev]);
     return newMeeting;
   };
 
@@ -938,7 +1057,9 @@ export function SyncProvider({ children }) {
     if (Array.isArray(capturedRequests) && capturedRequests.length > 0) {
       setSuggestedRequests((prev) => {
         const existingIds = new Set(prev.map((r) => r.id));
-        const newOnes = capturedRequests.filter((r) => !existingIds.has(r.id));
+        const newOnes = capturedRequests
+          .filter((r) => !existingIds.has(r.id))
+          .map((r) => normalizeSuggestedRequest(r, TEAM_MEMBERS));
         return [...newOnes, ...prev];
       });
     }
@@ -951,6 +1072,7 @@ export function SyncProvider({ children }) {
     <SyncContext.Provider
       value={{
         activeUser,
+        currentUser,
         activeUserId,
         setActiveUserId,
         isSidebarCollapsed,
@@ -979,6 +1101,7 @@ export function SyncProvider({ children }) {
         userReports,
         saveUserReport,
         recentMeetings,
+        visibleRecentMeetings,
         clearRecentMeetings,
         restoreRecentMeetings,
         suggestedRequests,
@@ -986,9 +1109,12 @@ export function SyncProvider({ children }) {
         approveSuggestedRequest,
         rejectSuggestedRequest,
         postponeSuggestedRequest,
+        isUserResponsibleForRequest,
+        resolveRequestResponsible,
         twinAiEnabled,
         toggleTwinAi,
         manualSummaries,
+        visibleManualSummaries,
         addManualSummary,
         aiStatus,
         isAiSettingsOpen,
@@ -999,7 +1125,10 @@ export function SyncProvider({ children }) {
 
         // Bandeja de Convocatorias a Reuniones y Sala de Videollamada
         meetings,
+        visibleMeetings,
         setMeetings,
+        canUserAccessMeeting,
+        canUserViewMinute,
         isMeetingsDrawerOpen,
         setIsMeetingsDrawerOpen,
         updateMeetingAttendance,
@@ -1008,6 +1137,7 @@ export function SyncProvider({ children }) {
         openCallRoom,
         closeCallRoom,
         latestCallMinute,
+        visibleLatestCallMinute,
         dismissLatestCallMinute,
         finalizeLiveCallSession,
 

@@ -507,6 +507,7 @@ export const INITIAL_MEETING_INVITATIONS = [
     title: 'Sincronía de Arquitectura de API, IA y Tokens de Diseño',
     organizerId: 'brayan-beltran',
     organizerName: 'Brayan Beltrán',
+    convocadoPor: 'Brayan Beltrán',
     site: 'Guadalajara',
     utcTime: '13:00 UTC',
     localTimes: {
@@ -519,6 +520,24 @@ export const INITIAL_MEETING_INVITATIONS = [
       'Revisión de payload JSON para exportaciones Figma v2 (Tokio)',
       'Sincronización conversacional del módulo de IA con contratos GraphQL (Berlín & GDL)',
       'Definición de compuertas de calidad sin horas extraordinarias'
+    ],
+    participantes: [
+      'Osvaldo Meza',
+      'Jorge Moranchel',
+      'Alan Gadiel',
+      'Brayan Beltrán',
+      'Nicholas Sotelo',
+      'Iván Ortega',
+      'Fernando Garrido',
+    ],
+    participanteIds: [
+      'osvaldo-meza',
+      'jorge-moranchel',
+      'alan-gadiel',
+      'brayan-beltran',
+      'nicholas-sotelo',
+      'ivan-ortega',
+      'fernando-garrido',
     ],
     attendees: {
       'osvaldo-meza': 'attending',
@@ -536,6 +555,7 @@ export const INITIAL_MEETING_INVITATIONS = [
     title: 'Revisión Táctica de Reducción de Retrabajo — Sprint 12',
     organizerId: 'osvaldo-meza',
     organizerName: 'Osvaldo Meza',
+    convocadoPor: 'Osvaldo Meza',
     site: 'Guadalajara',
     utcTime: '12:00 UTC',
     localTimes: {
@@ -548,6 +568,24 @@ export const INITIAL_MEETING_INVITATIONS = [
       'Análisis de bloqueos cruzados entre Berlín, Tokio y Guadalajara',
       'Acuerdos de entrega de especificaciones de padding',
       'Validación de límites WIP por persona (máx 2)'
+    ],
+    participantes: [
+      'Osvaldo Meza',
+      'Jorge Moranchel',
+      'Alan Gadiel',
+      'Brayan Beltrán',
+      'Nicholas Sotelo',
+      'Iván Ortega',
+      'Fernando Garrido',
+    ],
+    participanteIds: [
+      'osvaldo-meza',
+      'jorge-moranchel',
+      'alan-gadiel',
+      'brayan-beltran',
+      'nicholas-sotelo',
+      'ivan-ortega',
+      'fernando-garrido',
     ],
     attendees: {
       'osvaldo-meza': 'attending',
@@ -565,6 +603,7 @@ export const INITIAL_MEETING_INVITATIONS = [
     title: 'Alineación de Criterios de Aceptación y QA',
     organizerId: 'ivan-ortega',
     organizerName: 'Iván Ortega',
+    convocadoPor: 'Iván Ortega',
     site: 'Berlín',
     utcTime: '14:30 UTC',
     localTimes: {
@@ -576,14 +615,26 @@ export const INITIAL_MEETING_INVITATIONS = [
     agendaTopics: [
       'Discusión preliminar sobre cobertura de pruebas automatizadas en CI'
     ],
+    participantes: [
+      'Osvaldo Meza',
+      'Jorge Moranchel',
+      'Alan Gadiel',
+      'Brayan Beltrán',
+      'Iván Ortega',
+    ],
+    participanteIds: [
+      'osvaldo-meza',
+      'jorge-moranchel',
+      'alan-gadiel',
+      'brayan-beltran',
+      'ivan-ortega',
+    ],
     attendees: {
       'osvaldo-meza': 'pending',
       'jorge-moranchel': 'delegated_twin',
       'alan-gadiel': 'delegated_twin',
       'brayan-beltran': 'pending',
-      'nicholas-sotelo': 'pending',
       'ivan-ortega': 'attending',
-      'fernando-garrido': 'pending',
     },
     createdAt: 'Hoy 10:15 CET',
   },
