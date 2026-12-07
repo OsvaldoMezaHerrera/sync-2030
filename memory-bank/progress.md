@@ -59,8 +59,13 @@
     - Grid de los 7 indicadores de impacto (5 base + 2 de innovación): Horas de reuniones en vivo, Bienestar digital, Conflictos escalados a gerencia, Confianza intercultural, Entregas a tiempo, Retrabajo por entrega y Mejoras aplicadas por sprint.
     - Cada tarjeta muestra Línea base, Valor actual y Meta Semana 12 (supuesto proyectado), con barra de avance proporcional hacia la meta y modal discreto de actualización de mediciones.
   - Persistencia completa en `SyncContext` y `localStorage`, con restablecimiento en el botón de ajustes de entorno ("Restaurar datos iniciales").
-- [x] Verificación de compilación: `npm run build` ejecutado exitosamente en 1.52s sin errores ni advertencias.
+- [x] Verificación de compilación: `npm run build` ejecutado exitosamente en 1.67s sin errores ni advertencias.
 - [x] Auditoría de términos de UI: 100% libre de términos prohibidos ("Demo", "Prueba QA", "Pitch", "Maqueta conceptual", etc.).
+- [x] **Integración de IA Real (Groq), Regla de Solo Lectura y Web Speech API en Gemelo de Sincronía:**
+  - Cliente Groq en `src/services/gemeloService.js` (`llama-3.3-70b-versatile` con fallback a `llama3-8b-8192`) leyendo `import.meta.env.VITE_AI_API_KEY` y opción de personalización en `localStorage` desde el modal discreto `src/components/shared/AiSettingsModal.jsx` en `TopBar.jsx`.
+  - Respaldo silencioso automático al motor contextual local cuando no hay credencial o red, garantizando cero bloqueos o pantallas de error.
+  - System Prompt y blindaje determinista de Solo Lectura con estructura JSON `{ mensajeVoz, intencion, solicitudPendiente, resumenMinuta }` y respuesta literal obligatoria ante solicitudes de cambio de diseño, módulos, tareas, fechas o compromisos.
+  - Creación de `src/utils/speechUtils.js` (Web Speech API nativa sin dependencias externas: dictado `es-MX` y síntesis `window.speechSynthesis`) e integración de botón de micrófono e interruptor de voz en `GemeloSincroniaView.jsx`.
 
 ## En Curso / Próximos Hitos
-- [ ] Validación de extremo a extremo de las 7 pruebas funcionales y ejecución fluida del flujo gerencial transversal.
+- [x] Validación integral de las 7 pruebas funcionales y sincronización transversal entre los 4 módulos de SYNC 2030.

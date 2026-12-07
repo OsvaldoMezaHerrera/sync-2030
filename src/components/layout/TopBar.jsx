@@ -1,7 +1,8 @@
 import React, { useState, useRef, useEffect } from 'react';
 import { useSync } from '../../context/SyncContext';
-import { Settings, RotateCcw, Check, Calendar, Bell, PanelLeftClose, PanelLeftOpen } from 'lucide-react';
+import { Settings, RotateCcw, Check, Calendar, Bell, PanelLeftClose, PanelLeftOpen, KeyRound } from 'lucide-react';
 import MeetingsDrawer from '../meetings/MeetingsDrawer';
+import AiSettingsModal from '../shared/AiSettingsModal';
 
 export default function TopBar() {
   const {
@@ -14,7 +15,10 @@ export default function TopBar() {
     isMeetingsDrawerOpen,
     setIsMeetingsDrawerOpen,
     isSidebarCollapsed,
-    toggleSidebar
+    toggleSidebar,
+    aiStatus,
+    isAiSettingsOpen,
+    setIsAiSettingsOpen
   } = useSync();
   const [isSettingsOpen, setIsSettingsOpen] = useState(false);
   const [showResetConfirm, setShowResetConfirm] = useState(false);
@@ -151,7 +155,26 @@ export default function TopBar() {
                   <p className="text-[11px] text-slate-500 mt-0.5">Gestión de datos y preferencias</p>
                 </div>
 
-                <div className="p-2">
+                <div className="p-2 space-y-1">
+                  <button
+                    onClick={() => {
+                      setIsSettingsOpen(false);
+                      setIsAiSettingsOpen(true);
+                    }}
+                    className="w-full flex items-center justify-between px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-50 hover:text-indigo-700 transition-colors text-left"
+                  >
+                    <span className="flex items-center space-x-2">
+                      <KeyRound className="w-4 h-4 text-indigo-500" />
+                      <span>Conexión de Motor de IA</span>
+                    </span>
+                    <span
+                      className={`w-2 h-2 rounded-full ${
+                        aiStatus?.hasKey ? 'bg-emerald-500' : 'bg-slate-300'
+                      }`}
+                      title={aiStatus?.hasKey ? 'Groq conectado' : 'Motor local activo'}
+                    ></span>
+                  </button>
+
                   <button
                     onClick={handleReset}
                     className="w-full flex items-center space-x-2 px-3 py-2 rounded-lg text-slate-700 hover:bg-slate-50 hover:text-slate-900 transition-colors text-left"
@@ -183,6 +206,12 @@ export default function TopBar() {
       <MeetingsDrawer
         isOpen={isMeetingsDrawerOpen}
         onClose={() => setIsMeetingsDrawerOpen(false)}
+      />
+
+      {/* Modal Discreto de Configuración de Credencial IA (Groq) */}
+      <AiSettingsModal
+        isOpen={isAiSettingsOpen}
+        onClose={() => setIsAiSettingsOpen(false)}
       />
     </>
   );

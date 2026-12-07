@@ -1,21 +1,28 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { useSync } from '../../context/SyncContext';
 import {
   CULTURAL_PRESETS,
-  processMeetingIntervention
+  queryGemeloAssistant
 } from '../../services/gemeloService';
+import {
+  isSpeechRecognitionSupported,
+  isSpeechSynthesisSupported,
+  getSavedVoicePreference,
+  saveVoicePreference,
+  startVoiceRecognition,
+  speakGemeloMessage,
+  stopSpeaking
+} from '../../utils/speechUtils';
 import {
   Bot,
   UserCheck,
   CheckCircle2,
   AlertTriangle,
-  Clock,
   Mail,
   Send,
   Power,
   RotateCcw,
   ShieldCheck,
-  Lock,
   ChevronRight,
   Trash2,
   Calendar,
@@ -23,9 +30,30 @@ import {
   FileText,
   Info,
   Check,
-  Sparkles,
-  ExternalLink
+  ExternalLink,
+  Mic,
+  MicOff,
+  Volume2,
+  VolumeX,
+  KeyRound,
+  Loader2,
+  Square
 } from 'lucide-react';
+
+const INTENTION_LABELS = {
+  consulta_avance: {
+    label: 'Consulta de Avance',
+    badgeClass: 'bg-emerald-50 text-emerald-700 border-emerald-200',
+  },
+  solicitud_cambio: {
+    label: 'Solicitud de Cambio Retenida',
+    badgeClass: 'bg-rose-50 text-rose-700 border-rose-200',
+  },
+  saludo: {
+    label: 'Saludo / Inicio de Sesión',
+    badgeClass: 'bg-indigo-50 text-indigo-700 border-indigo-200',
+  },
+};
 
 export default function GemeloSincroniaView() {
   const {
@@ -50,10 +78,69 @@ export default function GemeloSincroniaView() {
     meetings,
     updateMeetingAttendance,
     setIsMeetingsDrawerOpen,
+    aiStatus,
+    setIsAiSettingsOpen,
+    appendTwinMeetingMinute,
   } = useSync();
 
   // Pestañas internas del módulo
   const [activeTab, setActiveTab] = useState('solicitudes'); // 'solicitudes' | 'reporte' | 'minutas-consola'
+
+  // Estado de Voz y Micrófono (Web Speech API)
+  const [voiceEnabled, setVoiceEnabled] = useState(() => getSavedVoicePreference());
+  const [isSpeaking, setIsSpeaking] = useState(false);
+  const [isListening, setIsListening] = useState(false);
+  const [speechNotice, setSpeechNotice] = useState('');
+  const recognitionSessionRef = useRef(null);
+  const latestVoiceTranscriptRef = useRef('');
+  const voiceAutoSubmitRef = useRef(false);
+
+  const micSupported = isSpeechRecognitionSupported();
+  const ttsSupported = isSpeechSynthesisSupported();
+
+  // Detener audio y micrófono al desmontar o al apagar el motor de IA
+  useEffect(() => {
+    return () => {
+      stopSpeaking();
+      if (recognitionSessionRef.current) {
+        recognitionSessionRef.current.stop();
+      }
+    };
+  }, []);
+
+  useEffect(() => {
+    if (!twinAiEnabled) {
+      stopSpeaking();
+      setIsSpeaking(false);
+      if (recognitionSessionRef.current) {
+        recognitionSessionRef.current.stop();
+      }
+      setIsListening(false);
+    }
+  }, [twinAiEnabled]);
+
+  const handleToggleVoice = () => {
+    const next = !voiceEnabled;
+    setVoiceEnabled(next);
+    saveVoicePreference(next);
+    if (!next) {
+      stopSpeaking();
+      setIsSpeaking(false);
+    }
+  };
+
+  const handleSpeakText = (text) => {
+    if (!ttsSupported || !text) return;
+    speakGemeloMessage(text, {
+      onStart: () => setIsSpeaking(true),
+      onEnd: () => setIsSpeaking(false),
+    });
+  };
+
+  const handleStopSpeaking = () => {
+    stopSpeaking();
+    setIsSpeaking(false);
+  };
 
   // 1. Estados para Reporte del Gemelo
   const currentMemberReport = userReports[activeUserId] || {
@@ -95,11 +182,13 @@ export default function GemeloSincroniaView() {
 
   // 2. Estados para Consola de Reunión
   const [selectedSpeakerId, setSelectedSpeakerId] = useState(() => {
-    const other = teamMembers.find(m => m.id !== activeUserId) || teamMembers[0];
+    const other = teamMembers.find((m) => m.id !== activeUserId) || teamMembers[0];
     return other.id;
   });
   const [interventionText, setInterventionText] = useState(CULTURAL_PRESETS[2].rawText);
+  const [isProcessingTwin, setIsProcessingTwin] = useState(false);
   const [lastConsoleInteraction, setLastConsoleInteraction] = useState(null);
+  const [minuteArchivedNotice, setMinuteArchivedNotice] = useState(false);
 
   // Estados para Modo Respaldo Manual
   const [manualKeyPoints, setManualKeyPoints] = useState('');
@@ -132,42 +221,128 @@ export default function GemeloSincroniaView() {
     }, 1800);
   };
 
-  // Procesar intervención en la consola de reunión
-  const handleProcessIntervention = (e) => {
-    e.preventDefault();
-    if (!interventionText.trim()) return;
+  // Ejecución central de consulta al Gemelo (Groq o respaldo local silencioso)
+  const executeTwinIntervention = async (rawMessage) => {
+    const cleanMessage = (rawMessage || '').trim();
+    if (!cleanMessage || isProcessingTwin) return;
 
-    const speaker = teamMembers.find(m => m.id === selectedSpeakerId) || teamMembers[0];
+    setIsProcessingTwin(true);
+    setMinuteArchivedNotice(false);
+    handleStopSpeaking();
+
+    const speaker = teamMembers.find((m) => m.id === selectedSpeakerId) || teamMembers[0];
     const originSiteKey = speaker.baseCity.toLowerCase().includes('tokio')
       ? 'tokio'
       : speaker.baseCity.toLowerCase().includes('berl')
       ? 'berlin'
       : 'guadalajara';
 
-    const result = processMeetingIntervention({
+    const result = await queryGemeloAssistant({
       speaker,
       originSite: originSiteKey,
-      rawText: interventionText,
+      rawText: cleanMessage,
       activeUser,
       userReport: userReports[activeUserId],
     });
 
+    const structured = result.structuredOutput;
+
     setLastConsoleInteraction({
       speakerName: speaker.name,
       speakerSite: speaker.baseCity,
-      rawText: interventionText,
-      gemeloReply: result.gemeloResponseText,
+      rawText: cleanMessage,
+      gemeloReply: structured.mensajeVoz,
+      intencion: structured.intencion,
+      solicitudPendiente: structured.solicitudPendiente,
+      resumenMinuta: structured.resumenMinuta,
       analysis: result.analysis,
+      wasQueuedForApproval: Boolean(result.generatedRequest),
+      provider: result.provider,
+      modelUsed: result.modelUsed,
       timestamp: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
     });
 
-    // Registrar en la bandeja de "Solicitudes y Cambios Sugeridos"
-    addSuggestedRequest(result.generatedRequest);
+    // Registrar en la bandeja de "Solicitudes y Aprobaciones" cuando requiere validación humana
+    if (result.generatedRequest) {
+      addSuggestedRequest(result.generatedRequest);
+    }
+
+    setIsProcessingTwin(false);
+
+    // Lectura automática en voz alta si el interruptor de voz está activo
+    if (voiceEnabled && ttsSupported && structured.mensajeVoz) {
+      handleSpeakText(structured.mensajeVoz);
+    }
+  };
+
+  // Procesar formulario manual de la consola
+  const handleProcessIntervention = async (e) => {
+    e.preventDefault();
+    await executeTwinIntervention(interventionText);
+  };
+
+  // Iniciar o detener dictado por micrófono (es-MX) para hablarle directamente al Gemelo
+  const handleToggleMicrophone = () => {
+    setSpeechNotice('');
+
+    if (isListening) {
+      voiceAutoSubmitRef.current = false;
+      if (recognitionSessionRef.current) {
+        recognitionSessionRef.current.stop();
+      }
+      setIsListening(false);
+      return;
+    }
+
+    handleStopSpeaking();
+    latestVoiceTranscriptRef.current = '';
+    voiceAutoSubmitRef.current = false;
+
+    const session = startVoiceRecognition({
+      onStart: () => {
+        setIsListening(true);
+      },
+      onResult: (transcript, isFinal) => {
+        latestVoiceTranscriptRef.current = transcript;
+        setInterventionText(transcript);
+        if (isFinal) {
+          voiceAutoSubmitRef.current = true;
+        }
+      },
+      onError: (msg) => {
+        setIsListening(false);
+        setSpeechNotice(msg);
+        setTimeout(() => setSpeechNotice(''), 5000);
+      },
+      onEnd: () => {
+        setIsListening(false);
+        const captured = latestVoiceTranscriptRef.current.trim();
+        if (voiceAutoSubmitRef.current && captured) {
+          voiceAutoSubmitRef.current = false;
+          executeTwinIntervention(captured);
+        }
+      },
+    });
+
+    recognitionSessionRef.current = session;
+  };
+
+  const handleArchiveConsoleMinute = () => {
+    if (!lastConsoleInteraction?.resumenMinuta) return;
+    appendTwinMeetingMinute({
+      speakerName: lastConsoleInteraction.speakerName,
+      speakerSite: lastConsoleInteraction.speakerSite,
+      summaryText: lastConsoleInteraction.resumenMinuta,
+    });
+    setMinuteArchivedNotice(true);
+    setTimeout(() => setMinuteArchivedNotice(false), 3500);
   };
 
   const handleSelectPreset = (preset) => {
     setInterventionText(preset.rawText);
-    const matchedMember = teamMembers.find(m => m.name.toLowerCase().includes(preset.author.toLowerCase())) || teamMembers[0];
+    const matchedMember =
+      teamMembers.find((m) => m.name.toLowerCase().includes(preset.author.toLowerCase())) ||
+      teamMembers[0];
     setSelectedSpeakerId(matchedMember.id);
   };
 
@@ -188,7 +363,7 @@ export default function GemeloSincroniaView() {
     setTimeout(() => setManualSavedNotice(false), 4000);
   };
 
-  const pendingRequestsCount = suggestedRequests.filter(r => r.status === 'pending').length;
+  const pendingRequestsCount = suggestedRequests.filter((r) => r.status === 'pending').length;
 
   // Reuniones delegadas al Gemelo por el usuario activo
   const delegatedMeetings = meetings.filter(
@@ -197,8 +372,8 @@ export default function GemeloSincroniaView() {
 
   return (
     <div className="p-6 md:p-8 space-y-6 max-w-7xl mx-auto">
-      {/* Encabezado del Módulo y Conmutador de Respaldo */}
-      <div className="flex flex-col md:flex-row md:items-center md:justify-between gap-4 border-b border-slate-200 pb-5">
+      {/* Encabezado del Módulo, Control de Voz y Conmutador de Respaldo */}
+      <div className="flex flex-col lg:flex-row lg:items-center lg:justify-between gap-4 border-b border-slate-200 pb-5">
         <div>
           <div className="flex items-center space-x-2">
             <span className="text-xs font-bold uppercase tracking-wider text-indigo-700 bg-indigo-50 px-2.5 py-0.5 rounded-full border border-indigo-200">
@@ -212,93 +387,170 @@ export default function GemeloSincroniaView() {
             <span>Gemelo de Sincronía</span>
           </h2>
           <p className="text-xs text-slate-600 mt-0.5">
-            Cobertura de ausencias por huso horario, traducción de intenciones culturales y candado inviolable de aprobación humana.
+            Representación informativa de ausencias por huso horario, comunicación por voz y regla estricta de solo lectura.
           </p>
         </div>
 
-        {/* Interruptor de Modo Respaldo Manual */}
-        <div className="flex items-center space-x-3 bg-white border border-slate-200 rounded-xl p-2.5 shadow-sm shrink-0">
-          <div className="flex items-center space-x-2">
-            <span
-              className={`w-2.5 h-2.5 rounded-full ${
-                twinAiEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
+        {/* Controles Superiores: Voz del Gemelo + Motor de IA / Respaldo Manual */}
+        <div className="flex flex-wrap items-center gap-2.5 shrink-0">
+          {/* Interruptor de Voz del Gemelo */}
+          <div className="flex items-center space-x-2 bg-white border border-slate-200 rounded-xl px-3 py-2 shadow-sm">
+            <button
+              type="button"
+              onClick={handleToggleVoice}
+              disabled={!ttsSupported}
+              className={`flex items-center space-x-1.5 text-xs font-bold transition-colors ${
+                voiceEnabled && ttsSupported
+                  ? 'text-indigo-700'
+                  : 'text-slate-500'
               }`}
-            ></span>
-            <div className="text-left text-xs">
-              <span className="font-bold text-slate-800 block">
-                {twinAiEnabled ? 'Motor de IA Activo' : 'Modo Respaldo Manual'}
+              title={
+                ttsSupported
+                  ? 'Activar o silenciar la síntesis de voz del Gemelo'
+                  : 'Síntesis de voz no disponible en este navegador'
+              }
+            >
+              {voiceEnabled && ttsSupported ? (
+                <Volume2 className={`w-4 h-4 text-indigo-600 ${isSpeaking ? 'animate-pulse' : ''}`} />
+              ) : (
+                <VolumeX className="w-4 h-4 text-slate-400" />
+              )}
+              <span>Voz del Gemelo</span>
+              <span
+                className={`ml-1 inline-flex items-center px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                  voiceEnabled && ttsSupported
+                    ? 'bg-indigo-50 text-indigo-700 border-indigo-200'
+                    : 'bg-slate-100 text-slate-500 border-slate-200'
+                }`}
+              >
+                {voiceEnabled && ttsSupported ? 'Activa' : 'Silenciada'}
               </span>
-              <span className="text-[10px] text-slate-400 block">
-                {twinAiEnabled ? 'Análisis local determinista' : 'Plan de contingencia'}
-              </span>
-            </div>
+            </button>
+
+            {isSpeaking && (
+              <button
+                type="button"
+                onClick={handleStopSpeaking}
+                className="p-1 rounded-md bg-rose-50 text-rose-600 hover:bg-rose-100 transition-colors"
+                title="Detener lectura en curso"
+              >
+                <Square className="w-3 h-3 fill-current" />
+              </button>
+            )}
           </div>
 
-          <button
-            onClick={toggleTwinAi}
-            className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 shadow-xs ${
-              twinAiEnabled
-                ? 'bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-800 border border-slate-200'
-                : 'bg-emerald-600 hover:bg-emerald-700 text-white'
-            }`}
-            title="Conmutar entre asistencia de IA y bitácora manual rotativa"
-          >
-            <Power className="w-3.5 h-3.5" />
-            <span>{twinAiEnabled ? 'Activar Respaldo' : 'Restaurar IA'}</span>
-          </button>
+          {/* Interruptor de Motor de IA / Modo Respaldo Manual */}
+          <div className="flex items-center space-x-3 bg-white border border-slate-200 rounded-xl p-2.5 shadow-sm">
+            <div className="flex items-center space-x-2">
+              <span
+                className={`w-2.5 h-2.5 rounded-full ${
+                  twinAiEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'
+                }`}
+              ></span>
+              <div className="text-left text-xs">
+                <span className="font-bold text-slate-800 block">
+                  {twinAiEnabled ? 'Motor de IA Activo' : 'Modo Respaldo Manual'}
+                </span>
+                <span className="text-[10px] text-slate-500 block">
+                  {!twinAiEnabled
+                    ? 'Plan de contingencia rotativo'
+                    : aiStatus?.hasKey
+                    ? 'Groq Cloud · Llama 3.3'
+                    : 'Motor contextual local'}
+                </span>
+              </div>
+            </div>
+
+            <button
+              type="button"
+              onClick={() => setIsAiSettingsOpen(true)}
+              className="p-1.5 rounded-lg border border-slate-200 bg-slate-50 hover:bg-indigo-50 text-slate-500 hover:text-indigo-600 transition-colors"
+              title="Configurar conexión del motor de IA"
+              aria-label="Configurar conexión del motor de IA"
+            >
+              <KeyRound className="w-3.5 h-3.5" />
+            </button>
+
+            <button
+              type="button"
+              onClick={toggleTwinAi}
+              className={`px-3 py-1.5 rounded-lg text-xs font-bold transition-all flex items-center space-x-1.5 shadow-xs ${
+                twinAiEnabled
+                  ? 'bg-slate-100 hover:bg-amber-50 text-slate-700 hover:text-amber-800 border border-slate-200'
+                  : 'bg-emerald-600 hover:bg-emerald-700 text-white'
+              }`}
+              title="Conmutar entre asistencia de IA y bitácora manual rotativa"
+            >
+              <Power className="w-3.5 h-3.5" />
+              <span>{twinAiEnabled ? 'Activar Respaldo' : 'Restaurar IA'}</span>
+            </button>
+          </div>
         </div>
       </div>
 
       {/* Navegación por 3 Pestañas Internas Limpias */}
-      <div className="flex items-center space-x-2 border-b border-slate-200">
-        {/* Pestaña 1: Solicitudes y Aprobaciones */}
-        <button
-          onClick={() => setActiveTab('solicitudes')}
-          className={`flex items-center space-x-2 pb-3 px-3 text-xs font-bold transition-all border-b-2 ${
-            activeTab === 'solicitudes'
-              ? 'border-indigo-600 text-indigo-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <ShieldCheck className="w-4 h-4" />
-          <span>Solicitudes y Aprobaciones</span>
-          {pendingRequestsCount > 0 && (
-            <span className="bg-indigo-600 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full">
-              {pendingRequestsCount}
-            </span>
-          )}
-        </button>
+      <div className="flex items-center justify-between border-b border-slate-200">
+        <div className="flex items-center space-x-2">
+          {/* Pestaña 1: Solicitudes y Aprobaciones */}
+          <button
+            onClick={() => setActiveTab('solicitudes')}
+            className={`flex items-center space-x-2 pb-3 px-3 text-xs font-bold transition-all border-b-2 ${
+              activeTab === 'solicitudes'
+                ? 'border-indigo-600 text-indigo-600'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <ShieldCheck className="w-4 h-4" />
+            <span>Solicitudes y Aprobaciones</span>
+            {pendingRequestsCount > 0 && (
+              <span className="bg-indigo-600 text-white text-[10px] font-bold px-1.5 py-0.2 rounded-full">
+                {pendingRequestsCount}
+              </span>
+            )}
+          </button>
 
-        {/* Pestaña 2: Mi Reporte al Gemelo */}
-        <button
-          onClick={() => setActiveTab('reporte')}
-          className={`flex items-center space-x-2 pb-3 px-3 text-xs font-bold transition-all border-b-2 ${
-            activeTab === 'reporte'
-              ? 'border-indigo-600 text-indigo-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <UserCheck className="w-4 h-4" />
-          <span>Mi Reporte al Gemelo</span>
-          {delegatedMeetings.length > 0 && (
-            <span className="bg-slate-200 text-slate-700 text-[10px] font-bold px-1.5 py-0.2 rounded-full">
-              {delegatedMeetings.length} del.
-            </span>
-          )}
-        </button>
+          {/* Pestaña 2: Mi Reporte al Gemelo */}
+          <button
+            onClick={() => setActiveTab('reporte')}
+            className={`flex items-center space-x-2 pb-3 px-3 text-xs font-bold transition-all border-b-2 ${
+              activeTab === 'reporte'
+                ? 'border-indigo-600 text-indigo-600'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <UserCheck className="w-4 h-4" />
+            <span>Mi Reporte al Gemelo</span>
+            {delegatedMeetings.length > 0 && (
+              <span className="bg-slate-200 text-slate-700 text-[10px] font-bold px-1.5 py-0.2 rounded-full">
+                {delegatedMeetings.length} del.
+              </span>
+            )}
+          </button>
 
-        {/* Pestaña 3: Minutas y Consola */}
-        <button
-          onClick={() => setActiveTab('minutas-consola')}
-          className={`flex items-center space-x-2 pb-3 px-3 text-xs font-bold transition-all border-b-2 ${
-            activeTab === 'minutas-consola'
-              ? 'border-indigo-600 text-indigo-600'
-              : 'border-transparent text-slate-500 hover:text-slate-800'
-          }`}
-        >
-          <Bot className="w-4 h-4" />
-          <span>Minutas y Consola</span>
-        </button>
+          {/* Pestaña 3: Minutas y Consola */}
+          <button
+            onClick={() => setActiveTab('minutas-consola')}
+            className={`flex items-center space-x-2 pb-3 px-3 text-xs font-bold transition-all border-b-2 ${
+              activeTab === 'minutas-consola'
+                ? 'border-indigo-600 text-indigo-600'
+                : 'border-transparent text-slate-500 hover:text-slate-800'
+            }`}
+          >
+            <Bot className="w-4 h-4" />
+            <span>Minutas y Consola de Voz</span>
+          </button>
+        </div>
+
+        {activeTab !== 'minutas-consola' && twinAiEnabled && (
+          <button
+            type="button"
+            onClick={() => setActiveTab('minutas-consola')}
+            className="hidden sm:inline-flex items-center space-x-1.5 text-xs font-bold text-indigo-600 hover:text-indigo-800 pb-2.5"
+          >
+            <Mic className="w-3.5 h-3.5" />
+            <span>Hablar con el Gemelo</span>
+          </button>
+        )}
       </div>
 
       {/* PESTAÑA 1: Solicitudes y Aprobaciones */}
@@ -308,7 +560,7 @@ export default function GemeloSincroniaView() {
             <div className="flex items-center space-x-2 text-slate-700">
               <ShieldCheck className="w-4 h-4 text-indigo-600 shrink-0" />
               <span>
-                <strong>Candado Inviolable:</strong> El Gemelo no compromete alcance ni módulos nuevos en reuniones. Todo cambio requiere confirmación humana explícita.
+                <strong>Política de Solo Lectura:</strong> El Gemelo expone avances pero nunca confirma cambios, fechas ni nuevas tareas en una llamada. Todo ajuste requiere validación del responsable.
               </span>
             </div>
             <span className="text-[11px] font-semibold text-slate-500 shrink-0 hidden sm:inline">
@@ -344,13 +596,13 @@ export default function GemeloSincroniaView() {
                   {/* Encabezado: Solicitante y Sede */}
                   <div className="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-2 border-b border-slate-100 pb-2.5">
                     <div>
-                      <div className="flex items-center space-x-2">
+                      <div className="flex items-center flex-wrap gap-2">
                         <span className="font-bold text-slate-900 text-sm">
                           {req.requesterName} · <span className="text-indigo-600">{req.requesterSite}</span>
                         </span>
                         {req.isScopeChange && (
                           <span className="text-[10px] font-bold px-2 py-0.2 rounded-full bg-rose-100 text-rose-800 border border-rose-300">
-                            Nuevo Módulo / Alcance
+                            Cambio Retenido · Solo Lectura
                           </span>
                         )}
                         <span
@@ -371,7 +623,7 @@ export default function GemeloSincroniaView() {
                     </div>
 
                     <span
-                      className={`text-[11px] px-2.5 py-1 rounded-full font-bold ${
+                      className={`text-[11px] px-2.5 py-1 rounded-full font-bold self-start ${
                         isApproved
                           ? 'bg-emerald-100 text-emerald-800'
                           : isRejected
@@ -391,7 +643,7 @@ export default function GemeloSincroniaView() {
                     </span>
                   </div>
 
-                  {/* Bloque Traductor Cultural: Original vs Intención Real */}
+                  {/* Bloque Traductor Cultural / Impacto Estimado */}
                   <div className="grid grid-cols-1 md:grid-cols-2 gap-3">
                     <div className="bg-slate-50 p-3 rounded-xl border border-slate-200/80 space-y-1">
                       <span className="text-[10px] font-bold text-slate-400 uppercase tracking-wider block">
@@ -403,14 +655,14 @@ export default function GemeloSincroniaView() {
                       {req.interpretationRisk && (
                         <div className="text-[11px] text-amber-800 pt-0.5 flex items-start space-x-1">
                           <AlertTriangle className="w-3.5 h-3.5 text-amber-600 shrink-0 mt-0.5" />
-                          <span>Riesgo: {req.interpretationRisk}</span>
+                          <span>Impacto / Riesgo: {req.interpretationRisk}</span>
                         </div>
                       )}
                     </div>
 
                     <div className="bg-indigo-50/50 p-3 rounded-xl border border-indigo-100 space-y-1">
                       <span className="text-[10px] font-bold text-indigo-600 uppercase tracking-wider block">
-                        Intención Real Descodificada:
+                        Intención Real / Solicitud Detectada:
                       </span>
                       <p className="font-bold text-indigo-950 text-xs">
                         "{req.intendedMeaning}"
@@ -426,13 +678,25 @@ export default function GemeloSincroniaView() {
 
                   {/* Respuesta del Gemelo en la Reunión */}
                   {req.gemeloResponse && (
-                    <div className="bg-white p-2.5 rounded-lg border border-slate-200 text-[11px] text-slate-700">
-                      <span className="font-bold text-indigo-700 block mb-0.5">
-                        Postura del Gemelo en la reunión:
-                      </span>
-                      <p className="italic text-slate-800">
-                        "{req.gemeloResponse}"
-                      </p>
+                    <div className="bg-white p-2.5 rounded-lg border border-slate-200 text-[11px] text-slate-700 flex items-start justify-between gap-3">
+                      <div>
+                        <span className="font-bold text-indigo-700 block mb-0.5">
+                          Respuesta emitida por el Gemelo en la llamada:
+                        </span>
+                        <p className="italic text-slate-800">
+                          "{req.gemeloResponse}"
+                        </p>
+                      </div>
+                      {ttsSupported && (
+                        <button
+                          type="button"
+                          onClick={() => handleSpeakText(req.gemeloResponse)}
+                          className="p-1.5 rounded-lg border border-slate-200 text-slate-500 hover:text-indigo-600 hover:bg-indigo-50 shrink-0 transition-colors"
+                          title="Escuchar respuesta del Gemelo"
+                        >
+                          <Volume2 className="w-3.5 h-3.5" />
+                        </button>
+                      )}
                     </div>
                   )}
 
@@ -508,7 +772,7 @@ export default function GemeloSincroniaView() {
                     Reporte para el Gemelo: {activeUser.name}
                   </h3>
                   <p className="text-xs text-slate-500">
-                    Sede: {activeUser.baseCity} ({activeUser.scope}) • Tu Gemelo usará estos datos si delegas una reunión.
+                    Sede: {activeUser.baseCity} ({activeUser.scope}) • Fuente oficial de solo lectura cuando el Gemelo te representa.
                   </p>
                 </div>
               </div>
@@ -528,7 +792,7 @@ export default function GemeloSincroniaView() {
               <div className="p-3 rounded-xl bg-emerald-50 border border-emerald-300 text-emerald-900 text-xs flex items-center space-x-2 font-semibold">
                 <CheckCircle2 className="w-4 h-4 text-emerald-600 shrink-0" />
                 <span>
-                  Reporte guardado exitosamente. Tu Gemelo de Sincronía ahora cuenta con la información más reciente para representarte en reuniones.
+                  Reporte guardado exitosamente. Tu Gemelo de Sincronía ahora expondrá estos avances, pendientes y bloqueos en las llamadas.
                 </span>
               </div>
             )}
@@ -629,7 +893,7 @@ export default function GemeloSincroniaView() {
                 <div className="p-3 bg-indigo-50 border border-indigo-200 rounded-xl text-xs text-indigo-950 flex items-start space-x-2">
                   <Info className="w-4 h-4 text-indigo-600 shrink-0 mt-0.5" />
                   <div>
-                    <strong>Instrucción Activa de Representación:</strong> Tu Gemelo asistirá a las siguientes sesiones exponiendo tu reporte guardado (Avances y Pendientes). Cualquier requerimiento sobrevenido se canalizará a tu bandeja de Aprobación Humana.
+                    <strong>Instrucción Activa de Representación:</strong> Tu Gemelo asistirá a las siguientes sesiones exponiendo tu reporte guardado (Avances, Pendientes y Bloqueos) en modo estricto de solo lectura.
                   </div>
                 </div>
 
@@ -685,136 +949,40 @@ export default function GemeloSincroniaView() {
         </div>
       )}
 
-      {/* PESTAÑA 3: Minutas y Consola */}
+      {/* PESTAÑA 3: Minutas y Consola de Voz */}
       {activeTab === 'minutas-consola' && (
         <div className="space-y-6">
-          {/* SECCIÓN A: Resumen de Reuniones Recientes */}
+          {/* SECCIÓN A: Consola Interactiva con Voz, Micrófono e IA */}
           <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
-              <div className="flex items-center space-x-2">
-                <FileText className="w-4 h-4 text-indigo-600" />
-                <h3 className="text-base font-bold text-slate-900">
-                  Resumen de Reuniones Recientes
-                </h3>
-              </div>
-
-              <div className="flex items-center space-x-2">
-                {recentMeetings.length > 0 ? (
-                  <button
-                    onClick={clearRecentMeetings}
-                    className="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:text-rose-600 hover:bg-rose-50 text-xs font-semibold transition-colors flex items-center space-x-1"
-                    title="Limpiar historial de minutas recientes"
-                  >
-                    <Trash2 className="w-3 h-3" />
-                    <span>Limpiar historial</span>
-                  </button>
-                ) : (
-                  <button
-                    onClick={restoreRecentMeetings}
-                    className="px-2.5 py-1 rounded-lg border border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 text-xs font-semibold transition-colors flex items-center space-x-1"
-                  >
-                    <RotateCcw className="w-3 h-3" />
-                    <span>Restaurar reuniones</span>
-                  </button>
-                )}
-              </div>
-            </div>
-
-            {/* Estado vacío claro con texto oficial */}
-            {recentMeetings.length === 0 ? (
-              <div className="py-10 px-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 flex flex-col items-center justify-center text-center space-y-1.5">
-                <FileText className="w-8 h-8 text-slate-300" />
-                <h4 className="text-xs font-bold text-slate-700">Sin reuniones recientes</h4>
-                <p className="text-[11px] text-slate-500 max-w-sm">
-                  No se han registrado sesiones tácticas en este periodo. Cuando se efectúe una reunión asíncrona, el Gemelo archivará aquí su minuta automáticamente.
-                </p>
-              </div>
-            ) : (
-              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
-                {recentMeetings.map((meet) => (
-                  <div
-                    key={meet.id}
-                    className="rounded-xl border border-slate-200 p-4 bg-slate-50/40 hover:bg-white hover:border-indigo-200 transition-all text-xs space-y-2.5"
-                  >
-                    <div className="flex items-start justify-between">
-                      <div>
-                        <h4 className="font-bold text-slate-900">{meet.title}</h4>
-                        <div className="flex items-center space-x-1.5 text-[11px] text-slate-500 mt-0.5">
-                          <span>{meet.date}</span>
-                          <span>•</span>
-                          <span>{meet.time}</span>
-                        </div>
-                      </div>
-                      <span className="text-[10px] bg-indigo-50 text-indigo-700 font-bold px-2 py-0.2 rounded-full border border-indigo-200">
-                        Minuta validada
-                      </span>
-                    </div>
-
-                    <div className="text-[11px] space-y-1 bg-white p-2 rounded-lg border border-slate-200/70">
-                      <div className="flex items-center space-x-1 text-slate-700 truncate">
-                        <Users className="w-3 h-3 text-slate-400 shrink-0" />
-                        <span className="font-semibold">Presentes:</span>
-                        <span className="text-slate-600 truncate">
-                          {meet.participants.map(p => `${p.name} (${p.site})`).join(', ')}
-                        </span>
-                      </div>
-                      {meet.coveredAbsentees && meet.coveredAbsentees.length > 0 && (
-                        <div className="flex items-center space-x-1 text-indigo-700 truncate">
-                          <Bot className="w-3 h-3 text-indigo-500 shrink-0" />
-                          <span className="font-semibold">Cubiertos por Gemelo:</span>
-                          <span className="text-indigo-900 truncate">
-                            {meet.coveredAbsentees.map(a => `${a.name} (${a.site})`).join(', ')}
-                          </span>
-                        </div>
-                      )}
-                    </div>
-
-                    <div className="space-y-1 text-[11px]">
-                      <span className="font-bold text-slate-700 text-[10px] uppercase">
-                        Acuerdos:
-                      </span>
-                      <ul className="list-disc pl-4 space-y-0.5 text-slate-600">
-                        {meet.agreements.map((agr, idx) => (
-                          <li key={idx}>{agr}</li>
-                        ))}
-                      </ul>
-                    </div>
-
-                    <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between text-[10px] text-slate-400">
-                      <span>Aprobado por: <strong>{meet.verifiedByHuman}</strong></span>
-                      <span className="text-indigo-600 font-semibold">Gobernanza activa</span>
-                    </div>
-                  </div>
-                ))}
-              </div>
-            )}
-          </div>
-
-          {/* SECCIÓN B: Consola Interactiva y Modo Respaldo Manual */}
-          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
-            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+            <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-3">
               <div className="flex items-center space-x-2">
                 <Bot className="w-4 h-4 text-indigo-600" />
                 <h3 className="text-base font-bold text-slate-900">
                   Consola Interactiva de Reunión
                 </h3>
+                {twinAiEnabled && (
+                  <span className="text-[10px] font-bold px-2 py-0.5 rounded-full bg-slate-100 text-slate-600 border border-slate-200">
+                    Solo Lectura Activa
+                  </span>
+                )}
               </div>
               <span className="text-xs text-slate-500">
-                Representando a: <strong className="text-indigo-700">{activeUser.name}</strong> ({activeUser.baseCity})
+                Gemelo en representación de: <strong className="text-indigo-700">{activeUser.name}</strong> ({activeUser.baseCity})
               </span>
             </div>
 
             {twinAiEnabled ? (
               <div className="space-y-4">
-                {/* Presets interculturales */}
+                {/* Presets interculturales y de consulta */}
                 <div>
                   <span className="text-[11px] font-bold text-slate-700 uppercase tracking-wide block mb-1.5">
-                    Casos Típicos de Comunicación Intercultural:
+                    Intervenciones Frecuentes en Llamada:
                   </span>
                   <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-2">
                     {CULTURAL_PRESETS.map((preset) => (
                       <button
                         key={preset.id}
+                        type="button"
                         onClick={() => handleSelectPreset(preset)}
                         className="p-2.5 rounded-xl border border-slate-200 bg-slate-50 hover:bg-indigo-50 hover:border-indigo-200 text-left transition-all"
                       >
@@ -829,12 +997,12 @@ export default function GemeloSincroniaView() {
                   </div>
                 </div>
 
-                {/* Formulario de Intervención */}
+                {/* Formulario de Intervención con Botón de Micrófono Nativo (es-MX) */}
                 <form onSubmit={handleProcessIntervention} className="space-y-2 pt-1 text-xs">
                   <div className="grid grid-cols-1 md:grid-cols-3 gap-2">
                     <div>
                       <label className="block font-bold text-slate-700 mb-1">
-                        Quién habla en la reunión:
+                        Participante que toma la palabra:
                       </label>
                       <select
                         value={selectedSpeakerId}
@@ -850,51 +1018,203 @@ export default function GemeloSincroniaView() {
                     </div>
 
                     <div className="md:col-span-2">
-                      <label className="block font-bold text-slate-700 mb-1">
-                        Intervención planteada:
-                      </label>
+                      <div className="flex items-center justify-between mb-1">
+                        <label className="font-bold text-slate-700">
+                          Mensaje o pregunta dirigida al Gemelo:
+                        </label>
+                        {isListening && (
+                          <span className="inline-flex items-center space-x-1.5 text-[11px] font-bold text-rose-600 animate-pulse">
+                            <span className="w-2 h-2 rounded-full bg-rose-500"></span>
+                            <span>Escuchando micrófono (es-MX)...</span>
+                          </span>
+                        )}
+                      </div>
+
                       <div className="flex gap-2">
                         <input
                           type="text"
                           value={interventionText}
                           onChange={(e) => setInterventionText(e.target.value)}
-                          placeholder="Escribe o selecciona una frase..."
-                          className="flex-1 bg-slate-50 border border-slate-300 rounded-lg px-3 py-2 font-medium focus:ring-1 focus:ring-indigo-500"
+                          placeholder="Escribe una consulta o pulsa el micrófono para hablarle directamente..."
+                          className={`flex-1 bg-slate-50 border rounded-lg px-3 py-2 font-medium focus:ring-1 focus:ring-indigo-500 ${
+                            isListening ? 'border-rose-400 bg-rose-50/30' : 'border-slate-300'
+                          }`}
                           required
                         />
+
+                        {/* Botón de Micrófono Nativo (Web Speech API) */}
+                        <button
+                          type="button"
+                          onClick={handleToggleMicrophone}
+                          disabled={!micSupported || isProcessingTwin}
+                          className={`px-3 py-2 rounded-lg font-bold text-xs transition-all flex items-center space-x-1.5 shrink-0 border ${
+                            !micSupported
+                              ? 'bg-slate-100 text-slate-400 border-slate-200 cursor-not-allowed'
+                              : isListening
+                              ? 'bg-rose-600 hover:bg-rose-700 text-white border-rose-600 shadow-sm'
+                              : 'bg-white hover:bg-indigo-50 text-slate-700 hover:text-indigo-700 border-slate-300'
+                          }`}
+                          title={
+                            !micSupported
+                              ? 'El navegador actual no soporta reconocimiento de voz nativo'
+                              : isListening
+                              ? 'Detener dictado'
+                              : 'Hablar directamente al Gemelo (Español es-MX)'
+                          }
+                        >
+                          {isListening ? (
+                            <>
+                              <MicOff className="w-3.5 h-3.5" />
+                              <span className="hidden sm:inline">Detener</span>
+                            </>
+                          ) : (
+                            <>
+                              <Mic className="w-3.5 h-3.5 text-indigo-600" />
+                              <span className="hidden sm:inline">Hablar</span>
+                            </>
+                          )}
+                        </button>
+
                         <button
                           type="submit"
-                          className="bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs px-4 py-2 rounded-lg transition-colors shadow-sm flex items-center space-x-1 shrink-0"
+                          disabled={isProcessingTwin || !interventionText.trim()}
+                          className="bg-indigo-600 hover:bg-indigo-700 disabled:bg-indigo-400 text-white font-bold text-xs px-4 py-2 rounded-lg transition-colors shadow-sm flex items-center space-x-1.5 shrink-0"
                         >
-                          <Send className="w-3.5 h-3.5" />
-                          <span>Procesar</span>
+                          {isProcessingTwin ? (
+                            <>
+                              <Loader2 className="w-3.5 h-3.5 animate-spin" />
+                              <span>Consultando...</span>
+                            </>
+                          ) : (
+                            <>
+                              <Send className="w-3.5 h-3.5" />
+                              <span>Enviar</span>
+                            </>
+                          )}
                         </button>
                       </div>
+
+                      {speechNotice && (
+                        <p className="text-[11px] text-amber-700 mt-1 font-medium">
+                          {speechNotice}
+                        </p>
+                      )}
                     </div>
                   </div>
                 </form>
 
-                {/* Resultado de la interacción */}
+                {/* Resultado Estructurado del Gemelo (mensajeVoz, intencion, solicitudPendiente, resumenMinuta) */}
                 {lastConsoleInteraction && (
-                  <div className="p-3.5 rounded-xl border border-indigo-200 bg-indigo-50/40 space-y-2 text-xs">
-                    <div className="flex items-center justify-between border-b border-indigo-100 pb-1.5 text-[11px]">
-                      <span className="font-bold text-indigo-950">
-                        Intervención de: {lastConsoleInteraction.speakerName} ({lastConsoleInteraction.speakerSite})
-                      </span>
-                      <span className="text-indigo-700">
-                        Canalizado a Solicitudes ({lastConsoleInteraction.timestamp})
+                  <div className="p-4 rounded-xl border border-indigo-200 bg-indigo-50/40 space-y-3 text-xs">
+                    <div className="flex flex-wrap items-center justify-between gap-2 border-b border-indigo-100 pb-2 text-[11px]">
+                      <div className="flex items-center flex-wrap gap-2">
+                        <span className="font-bold text-indigo-950">
+                          {lastConsoleInteraction.speakerName} ({lastConsoleInteraction.speakerSite})
+                        </span>
+                        <span
+                          className={`px-2 py-0.5 rounded-full text-[10px] font-bold border ${
+                            (INTENTION_LABELS[lastConsoleInteraction.intencion] || INTENTION_LABELS.consulta_avance)
+                              .badgeClass
+                          }`}
+                        >
+                          {(INTENTION_LABELS[lastConsoleInteraction.intencion] || INTENTION_LABELS.consulta_avance)
+                            .label}
+                        </span>
+                      </div>
+
+                      <span className="text-slate-500 text-[10px]">
+                        {lastConsoleInteraction.timestamp} •{' '}
+                        {lastConsoleInteraction.provider === 'groq'
+                          ? `Groq (${lastConsoleInteraction.modelUsed})`
+                          : 'Motor contextual local'}
                       </span>
                     </div>
 
-                    <div className="bg-white p-2.5 rounded-lg border border-indigo-200">
-                      <span className="font-bold text-indigo-700 text-[10px] uppercase flex items-center space-x-1">
-                        <Bot className="w-3 h-3" />
-                        <span>Respuesta formulada por el Gemelo:</span>
-                      </span>
-                      <p className="font-semibold text-indigo-950 mt-0.5 leading-relaxed">
+                    {/* Respuesta de Voz del Gemelo */}
+                    <div className="bg-white p-3.5 rounded-xl border border-indigo-200 space-y-1.5">
+                      <div className="flex items-center justify-between">
+                        <span className="font-bold text-indigo-700 text-[10px] uppercase flex items-center space-x-1">
+                          <Bot className="w-3.5 h-3.5" />
+                          <span>Respuesta del Gemelo ({activeUser.name}):</span>
+                        </span>
+
+                        {ttsSupported && (
+                          <button
+                            type="button"
+                            onClick={() =>
+                              isSpeaking
+                                ? handleStopSpeaking()
+                                : handleSpeakText(lastConsoleInteraction.gemeloReply)
+                            }
+                            className="inline-flex items-center space-x-1 text-[11px] font-bold text-indigo-600 hover:text-indigo-800"
+                          >
+                            <Volume2 className="w-3.5 h-3.5" />
+                            <span>{isSpeaking ? 'Detener audio' : 'Reproducir voz'}</span>
+                          </button>
+                        )}
+                      </div>
+                      <p className="font-semibold text-slate-900 leading-relaxed text-xs">
                         "{lastConsoleInteraction.gemeloReply}"
                       </p>
                     </div>
+
+                    {/* Tarjeta de Solicitud Pendiente si se intentó cambiar alcance/diseño/fechas */}
+                    {lastConsoleInteraction.solicitudPendiente && (
+                      <div className="bg-rose-50/80 border border-rose-200 rounded-xl p-3 space-y-1.5">
+                        <div className="flex items-center justify-between">
+                          <span className="text-[10px] font-bold uppercase tracking-wider text-rose-800 flex items-center space-x-1">
+                            <ShieldCheck className="w-3.5 h-3.5 text-rose-600" />
+                            <span>Solicitud Retenida para Validación del Responsable</span>
+                          </span>
+                          <button
+                            type="button"
+                            onClick={() => setActiveTab('solicitudes')}
+                            className="text-[11px] font-bold text-rose-700 hover:text-rose-900 flex items-center space-x-0.5"
+                          >
+                            <span>Revisar en bandeja</span>
+                            <ChevronRight className="w-3 h-3" />
+                          </button>
+                        </div>
+                        <div className="grid grid-cols-1 md:grid-cols-3 gap-2 text-[11px] text-rose-950 pt-0.5">
+                          <div>
+                            <span className="text-rose-600 font-semibold block text-[10px]">Descripción:</span>
+                            <span className="font-medium">{lastConsoleInteraction.solicitudPendiente.descripcion}</span>
+                          </div>
+                          <div>
+                            <span className="text-rose-600 font-semibold block text-[10px]">Solicitado por:</span>
+                            <span className="font-medium">{lastConsoleInteraction.solicitudPendiente.solicitadoPor}</span>
+                          </div>
+                          <div>
+                            <span className="text-rose-600 font-semibold block text-[10px]">Impacto estimado:</span>
+                            <span className="font-medium">{lastConsoleInteraction.solicitudPendiente.impactoEstimado}</span>
+                          </div>
+                        </div>
+                      </div>
+                    )}
+
+                    {/* Resumen automático de Minuta */}
+                    {lastConsoleInteraction.resumenMinuta && (
+                      <div className="bg-slate-50 border border-slate-200 rounded-xl p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2">
+                        <div className="text-[11px] text-slate-700">
+                          <span className="font-bold text-slate-800 mr-1.5">Síntesis para minuta:</span>
+                          <span>{lastConsoleInteraction.resumenMinuta}</span>
+                        </div>
+                        {minuteArchivedNotice ? (
+                          <span className="inline-flex items-center space-x-1 text-[11px] font-bold text-emerald-700 shrink-0">
+                            <Check className="w-3.5 h-3.5" />
+                            <span>Anexada a minutas</span>
+                          </span>
+                        ) : (
+                          <button
+                            type="button"
+                            onClick={handleArchiveConsoleMinute}
+                            className="px-2.5 py-1 rounded-lg bg-white border border-slate-300 hover:border-indigo-300 text-[11px] font-bold text-indigo-700 hover:bg-indigo-50 transition-colors shrink-0"
+                          >
+                            Anexar a minutas
+                          </button>
+                        )}
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
@@ -980,6 +1300,108 @@ export default function GemeloSincroniaView() {
                     ))}
                   </div>
                 )}
+              </div>
+            )}
+          </div>
+
+          {/* SECCIÓN B: Resumen de Reuniones Recientes */}
+          <div className="bg-white rounded-2xl border border-slate-200 p-6 shadow-sm space-y-4">
+            <div className="flex items-center justify-between border-b border-slate-100 pb-3">
+              <div className="flex items-center space-x-2">
+                <FileText className="w-4 h-4 text-indigo-600" />
+                <h3 className="text-base font-bold text-slate-900">
+                  Resumen de Reuniones Recientes
+                </h3>
+              </div>
+
+              <div className="flex items-center space-x-2">
+                {recentMeetings.length > 0 ? (
+                  <button
+                    onClick={clearRecentMeetings}
+                    className="px-2.5 py-1 rounded-lg border border-slate-200 text-slate-600 hover:text-rose-600 hover:bg-rose-50 text-xs font-semibold transition-colors flex items-center space-x-1"
+                    title="Limpiar historial de minutas recientes"
+                  >
+                    <Trash2 className="w-3 h-3" />
+                    <span>Limpiar historial</span>
+                  </button>
+                ) : (
+                  <button
+                    onClick={restoreRecentMeetings}
+                    className="px-2.5 py-1 rounded-lg border border-indigo-200 text-indigo-700 bg-indigo-50 hover:bg-indigo-100 text-xs font-semibold transition-colors flex items-center space-x-1"
+                  >
+                    <RotateCcw className="w-3 h-3" />
+                    <span>Restaurar reuniones</span>
+                  </button>
+                )}
+              </div>
+            </div>
+
+            {/* Estado vacío claro con texto oficial */}
+            {recentMeetings.length === 0 ? (
+              <div className="py-10 px-4 rounded-xl border border-dashed border-slate-200 bg-slate-50/50 flex flex-col items-center justify-center text-center space-y-1.5">
+                <FileText className="w-8 h-8 text-slate-300" />
+                <h4 className="text-xs font-bold text-slate-700">Sin reuniones recientes</h4>
+                <p className="text-[11px] text-slate-500 max-w-sm">
+                  No se han registrado sesiones tácticas en este periodo. Cuando se efectúe una reunión asíncrona, el Gemelo archivará aquí su minuta automáticamente.
+                </p>
+              </div>
+            ) : (
+              <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+                {recentMeetings.map((meet) => (
+                  <div
+                    key={meet.id}
+                    className="rounded-xl border border-slate-200 p-4 bg-slate-50/40 hover:bg-white hover:border-indigo-200 transition-all text-xs space-y-2.5"
+                  >
+                    <div className="flex items-start justify-between">
+                      <div>
+                        <h4 className="font-bold text-slate-900">{meet.title}</h4>
+                        <div className="flex items-center space-x-1.5 text-[11px] text-slate-500 mt-0.5">
+                          <span>{meet.date}</span>
+                          <span>•</span>
+                          <span>{meet.time}</span>
+                        </div>
+                      </div>
+                      <span className="text-[10px] bg-indigo-50 text-indigo-700 font-bold px-2 py-0.2 rounded-full border border-indigo-200">
+                        Minuta validada
+                      </span>
+                    </div>
+
+                    <div className="text-[11px] space-y-1 bg-white p-2 rounded-lg border border-slate-200/70">
+                      <div className="flex items-center space-x-1 text-slate-700 truncate">
+                        <Users className="w-3 h-3 text-slate-400 shrink-0" />
+                        <span className="font-semibold">Presentes:</span>
+                        <span className="text-slate-600 truncate">
+                          {meet.participants.map((p) => `${p.name} (${p.site})`).join(', ')}
+                        </span>
+                      </div>
+                      {meet.coveredAbsentees && meet.coveredAbsentees.length > 0 && (
+                        <div className="flex items-center space-x-1 text-indigo-700 truncate">
+                          <Bot className="w-3 h-3 text-indigo-500 shrink-0" />
+                          <span className="font-semibold">Cubiertos por Gemelo:</span>
+                          <span className="text-indigo-900 truncate">
+                            {meet.coveredAbsentees.map((a) => `${a.name} (${a.site})`).join(', ')}
+                          </span>
+                        </div>
+                      )}
+                    </div>
+
+                    <div className="space-y-1 text-[11px]">
+                      <span className="font-bold text-slate-700 text-[10px] uppercase">
+                        Acuerdos:
+                      </span>
+                      <ul className="list-disc pl-4 space-y-0.5 text-slate-600">
+                        {meet.agreements.map((agr, idx) => (
+                          <li key={idx}>{agr}</li>
+                        ))}
+                      </ul>
+                    </div>
+
+                    <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between text-[10px] text-slate-400">
+                      <span>Aprobado por: <strong>{meet.verifiedByHuman}</strong></span>
+                      <span className="text-indigo-600 font-semibold">Gobernanza activa</span>
+                    </div>
+                  </div>
+                ))}
               </div>
             )}
           </div>

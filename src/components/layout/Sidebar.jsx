@@ -3,7 +3,7 @@ import { useSync } from '../../context/SyncContext';
 import { Globe, Bot, Kanban, BarChart3, ShieldCheck, PanelLeftClose } from 'lucide-react';
 
 export default function Sidebar() {
-  const { currentView, setCurrentView, isSidebarCollapsed, toggleSidebar } = useSync();
+  const { currentView, setCurrentView, isSidebarCollapsed, toggleSidebar, aiStatus, twinAiEnabled } = useSync();
 
   const navItems = [
     {
@@ -95,9 +95,15 @@ export default function Sidebar() {
           </p>
           <div className="pt-2 border-t border-slate-700 flex items-center justify-between text-[11px] text-slate-400">
             <span>IA Gemelo:</span>
-            <span className="flex items-center space-x-1 text-emerald-400 font-medium">
-              <span className="w-2 h-2 rounded-full bg-emerald-500 animate-pulse"></span>
-              <span>100% Offline</span>
+            <span className={`flex items-center space-x-1 font-medium ${twinAiEnabled ? 'text-emerald-400' : 'text-amber-400'}`}>
+              <span className={`w-2 h-2 rounded-full ${twinAiEnabled ? 'bg-emerald-500 animate-pulse' : 'bg-amber-500'}`}></span>
+              <span>
+                {!twinAiEnabled
+                  ? 'Respaldo Manual'
+                  : aiStatus?.hasKey
+                  ? 'Groq + Local'
+                  : 'Motor Local'}
+              </span>
             </span>
           </div>
         </div>

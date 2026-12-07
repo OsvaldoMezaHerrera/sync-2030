@@ -14,7 +14,10 @@ import {
 import {
   MEMBER_DEFAULT_REPORTS,
   INITIAL_MEETINGS_HISTORY,
-  INITIAL_SUGGESTED_REQUESTS
+  INITIAL_SUGGESTED_REQUESTS,
+  getAiConnectionStatus,
+  saveCustomAiApiKey,
+  clearCustomAiApiKey
 } from '../services/gemeloService';
 import {
   calculateNeutralAmbassador,
@@ -179,6 +182,60 @@ export function SyncProvider({ children }) {
     }
     return [];
   });
+
+  // 6.6 Estado de configuración de IA (Groq + respaldo local)
+  const [isAiSettingsOpen, setIsAiSettingsOpen] = useState(false);
+  const [aiConfigVersion, setAiConfigVersion] = useState(0);
+
+  const aiStatus = useMemo(() => getAiConnectionStatus(), [aiConfigVersion]);
+
+  const updateAiApiKey = (newKey) => {
+    saveCustomAiApiKey(newKey);
+    setAiConfigVersion((v) => v + 1);
+  };
+
+  const removeCustomAiApiKey = () => {
+    clearCustomAiApiKey();
+    setAiConfigVersion((v) => v + 1);
+  };
+
+  // Anexar minuta generada por el Gemelo al historial de reuniones recientes
+  const appendTwinMeetingMinute = ({ speakerName, speakerSite, summaryText }) => {
+    if (!summaryText || !summaryText.trim()) return;
+    const now = new Date();
+    const formattedDate = now.toLocaleDateString('es-MX', {
+      day: '2-digit',
+      month: 'long',
+      year: 'numeric',
+    });
+    const formattedTime = now.toLocaleTimeString('es-MX', {
+      hour: '2-digit',
+      minute: '2-digit',
+    });
+
+    const newEntry = {
+      id: `meet-twin-${Date.now()}`,
+      title: `Sincronía Asíncrona con ${speakerName} (${speakerSite})`,
+      date: formattedDate,
+      time: `${formattedTime} (Sesión asistida)`,
+      participants: [{ name: speakerName, site: speakerSite, role: 'Participante en sesión' }],
+      coveredAbsentees: [
+        {
+          name: activeUser.name,
+          site: activeUser.baseCity,
+          reason: 'Representación informativa por Gemelo de Sincronía',
+        },
+      ],
+      keyPoints: [summaryText.trim()],
+      agreements: [
+        summaryText.trim(),
+        'Cumplimiento de política de Solo Lectura: ningún cambio se confirma sin validación del responsable.',
+      ],
+      verifiedByHuman: `${activeUser.name} (Pendiente de ratificación)`,
+    };
+
+    setRecentMeetings((prev) => [newEntry, ...prev]);
+  };
 
   // 7. Bandeja de Convocatorias a Reuniones
   const [meetings, setMeetings] = useState(() => {
@@ -869,6 +926,12 @@ export function SyncProvider({ children }) {
         toggleTwinAi,
         manualSummaries,
         addManualSummary,
+        aiStatus,
+        isAiSettingsOpen,
+        setIsAiSettingsOpen,
+        updateAiApiKey,
+        removeCustomAiApiKey,
+        appendTwinMeetingMinute,
 
         // Bandeja de Convocatorias a Reuniones
         meetings,
