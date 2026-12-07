@@ -1,26 +1,28 @@
 # Active Context: SYNC 2030
 
 ## Foco Actual
-- **Fase:** Conexión del **Gemelo de Sincronía** con IA real (**Groq**), **Web Speech API** nativa (dictado en `es-MX` + síntesis de voz natural) y **Regla Inviolable de Solo Lectura**, 100% completada y verificada.
-- **Estado de código:** `npm run build` pasa limpiamente en 1.67s sin errores ni advertencias. Cero términos escolares o etiquetas prohibidas en la UI (100% conforme a la Regla de Producto Real).
+- **Fase:** Conexión conversacional real del **Gemelo de Sincronía** con **Groq (`llama-3.3-70b-versatile`, `temperature: 0.4`)**, clasificación dinámica de solicitudes de cambio (`esSolicitudCambio`), barra de **"Intervenciones sugeridas"** en `CallRoomModal.jsx` y resiliencia de audio cuando no existe micrófono de entrada (`getUserMedia`), 100% completada y verificada.
+- **Estado de código:** `npm run build` pasa limpiamente en 1.80s sin errores ni advertencias. Cero términos prohibidos en la UI (100% conforme a la Regla de Producto Real).
 
 ## Decisiones e Implementaciones Recientes
 
-### 1. Conexión Segura de IA con Groq y Respaldo Silencioso (`src/services/gemeloService.js`)
-- **Resolución de API Key:** Prioriza la clave configurada por el usuario en `localStorage` (`sync2030_ai_api_key`) y toma como base automática `import.meta.env.VITE_AI_API_KEY`.
-- **Endpoint y Modelos:** Conexión directa a `https://api.groq.com/openai/v1/chat/completions` utilizando `llama-3.3-70b-versatile` con fallback automático a `llama3-8b-8192` y `response_format: { type: 'json_object' }`.
-- **Respaldo Contextual Local Silencioso:** Si no existe API Key configurada o ocurre cualquier contingencia de red, el servicio conmuta de forma transparente al motor contextual local sin mostrar errores ni interrumpir la operación.
-- **Modal Discreto de Ajustes (`src/components/shared/AiSettingsModal.jsx`):** Accesible desde el menú de ajustes en `TopBar.jsx` y desde la cabecera de `GemeloSincroniaView.jsx` para guardar, actualizar o eliminar la clave local sin exponer secretos en texto plano.
+### 1. Conexión Conversacional Real con Groq sin Plantillas Fijas (`src/services/gemeloService.js`)
+- **Eliminación de Plantillas Repetitivas:** Se eliminaron el `switch/if-else` que recitaba el reporte completo cuando el texto no coincidía por palabras clave y la sobreescritura literal fija de respuestas.
+- **Petición Real a Groq:** Cada mensaje libre del usuario (escrito o dictado por voz) se envía a `https://api.groq.com/openai/v1/chat/completions` con el modelo `llama-3.3-70b-versatile` (respaldo secundario `llama-3.1-8b-instant`), `temperature: 0.4`, historial reciente de la conversación y `response_format: { type: "json_object" }`.
+- **Resolución de Credencial:** Prioriza `localStorage` (`sync2030_ai_api_key`), `import.meta.env.VITE_GROQ_API_KEY` e `import.meta.env.VITE_AI_API_KEY` con saneamiento automático de comillas y espacios.
+- **System Prompt Conversacional y Estricto:**
+  - Inyecta la identidad del integrante representado (ej. Jorge Moranchel, Ingeniero de IA en Berlín, u otro integrante delegado) y su reporte vigente de avances, pendientes y bloqueos.
+  - Si consultan avances, estado, bloqueos o saludan: responde de forma natural, concisa y humana enfocándose únicamente en lo preguntado sin soltar todo el reporte en un solo bloque.
+  - Si solicitan **cualquier cambio** (pantallas, fechas, colores, seguridad, endpoints, módulos o tareas, incluso con lenguaje coloquial o errores tipográficos): clasifica `esSolicitudCambio: true`, declina amablemente confirmar el compromiso en vivo explicando que tomará nota para notificar al responsable humano y resume la intención en `solicitudDetalle`.
+- **Contrato JSON Oficial:**
+  `{ textoRespuesta, esSolicitudCambio, solicitudDetalle, nivelRiesgo: "VERDE | AMARILLO | ROJO" }`.
 
-### 2. System Prompt y Regla Inviolable de "Solo Lectura"
-- **Modo Informativo:** El Gemelo responde en representación del integrante ausente usando únicamente sus avances completados, tareas en curso y bloqueos documentados.
-- **Prohibición Estricta de Confirmar Cambios:** Ante cualquier solicitud de modificar el diseño, agregar módulos, crear tareas, mover fechas de entrega o alterar compromisos (`intencion: "solicitud_cambio"`), tanto el System Prompt como el blindaje determinista en cliente garantizan la respuesta literal exacta:
-  *"Tomo nota detallada de lo solicitado, pero no tengo autorización para confirmar cambios ni nuevas tareas en esta llamada. Le notificaré al responsable para que valide si es factible."*
-- **Estructura JSON Estandarizada:** Todas las intervenciones retornan `{ mensajeVoz, intencion, solicitudPendiente, resumenMinuta }`, reteniendo cualquier `solicitudPendiente` en la bandeja de *Solicitudes y Aprobaciones* bajo el principio *"El humano siempre aprueba"* y permitiendo anexar el `resumenMinuta` al historial de actas en un clic.
-
-### 3. Voz y Micrófono Nativos sin Librerías Externas (`src/utils/speechUtils.js` y `GemeloSincroniaView.jsx`)
-- **Dictado por Voz (`es-MX`):** Implementado con `SpeechRecognition` / `webkitSpeechRecognition`, con indicador visual de escucha activa en la Consola Interactiva y envío directo al finalizar la locución.
-- **Síntesis de Voz Natural:** Implementada con `window.speechSynthesis`, selección automática de la mejor voz en español disponible, interruptor persistente para activar/silenciar la voz del Gemelo y controles de reproducción/detención bajo demanda.
+### 2. Chat de Videollamada, Burbujas Dinámicas, Sugerencias y Resiliencia de Audio (`src/components/meetings/CallRoomModal.jsx`)
+- **Burbujas por Clasificación y Registro Inmediato:**
+  - `esSolicitudCambio === true`: Pinta la burbuja del Gemelo en **rojo**, muestra el cambio detectado con su nivel de riesgo y llama inmediatamente a `addSuggestedRequest` en `SyncContext` para que aparezca al instante en la bandeja de *Solicitudes y Aprobaciones*.
+  - `esSolicitudCambio === false`: Responde de forma fluida y natural en la burbuja **azul** estándar.
+- **Barra Discreta de "Intervenciones sugeridas":** Ubicada en el panel del chat sobre el campo de texto libre 100% operativo con accesos rápidos: *"¿Qué avances llevas?"*, *"¿Tienes algún bloqueo?"*, *"Necesitamos mover la entrega al viernes"* y *"¿Puedes agregar un endpoint más?"*.
+- **Continuidad sin Micrófono (`getUserMedia`):** Si el navegador o dispositivo no cuenta con micrófono de entrada, la sala permanece 100% activa mostrando un aviso sutil, manteniendo habilitados tanto el chat escrito como la reproducción de voz del Gemelo por los altavoces (`window.speechSynthesis`).
 
 ## Siguientes Pasos
-- Sistema completo en sus 4 módulos principales y 7 pruebas funcionales operativas listas para operación empresarial continua.
+- Los 4 módulos principales y las 7 pruebas funcionales operativas se mantienen verificados y listos para operación continua.

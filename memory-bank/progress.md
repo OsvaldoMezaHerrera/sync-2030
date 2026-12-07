@@ -66,6 +66,17 @@
   - Respaldo silencioso automático al motor contextual local cuando no hay credencial o red, garantizando cero bloqueos o pantallas de error.
   - System Prompt y blindaje determinista de Solo Lectura con estructura JSON `{ mensajeVoz, intencion, solicitudPendiente, resumenMinuta }` y respuesta literal obligatoria ante solicitudes de cambio de diseño, módulos, tareas, fechas o compromisos.
   - Creación de `src/utils/speechUtils.js` (Web Speech API nativa sin dependencias externas: dictado `es-MX` y síntesis `window.speechSynthesis`) e integración de botón de micrófono e interruptor de voz en `GemeloSincroniaView.jsx`.
+- [x] **Sala de Videollamada Interactiva con el Gemelo de Sincronía (`CallRoomModal.jsx`):**
+  - Botón destacado **"Iniciar / Unirse a Videollamada"** en `MeetingsDrawer.jsx` (reuniones con Agenda 24h) y en la **Sala de Alineación** desbloqueada de `PanelGlobalView.jsx`.
+  - Modal a pantalla completa `src/components/meetings/CallRoomModal.jsx` con cuadrícula de participantes: tarjeta local con `navigator.mediaDevices.getUserMedia({ video: true, audio: true })` (y fallback a avatar con onda de voz en tiempo real si no hay cámara física) + tarjeta automática del Gemelo delegado (ej. Gemelo de Osvaldo Meza) con badge *"Gemelo de Sincronía (IA)"*, estado dinámico (*Escuchando... / Pensando... / Hablando...*) y ecualizador visual animado.
+  - Controles inferiores de micrófono, cámara, botón **"Hablar al Gemelo"** (Web Speech API `es-MX`), chat integrado en llamada y conexión en vivo a `gemeloService.js` (Groq `llama-3.3-70b-versatile` + `window.speechSynthesis` en `es-MX`) respetando la regla estricta de solo lectura (*"Tomo nota de la solicitud, pero no tengo autorización para confirmar cambios en esta llamada. Le notificaré a Osvaldo para que lo evalúe."*).
+  - Cierre seguro de hardware (`track.stop()`) al presionar **Finalizar Llamada**, generación automática de minuta de acuerdos y registro en `SyncContext` visible en el panel principal (`PanelGlobalView.jsx`) y en las bandejas de `GemeloSincroniaView.jsx`.
+- [x] **Conversación Real en Texto Libre con Groq, Clasificación Dinámica y Resiliencia sin Micrófono:**
+  - Refactorización de `src/services/gemeloService.js` eliminando plantillas fijas y respuestas repetitivas; conexión directa de todo mensaje libre a Groq (`llama-3.3-70b-versatile`, `temperature: 0.4`, historial conversacional y `response_format: { type: "json_object" }`) retornando `{ textoRespuesta, esSolicitudCambio, solicitudDetalle, nivelRiesgo }`.
+  - Burbujas dinámicas en `src/components/meetings/CallRoomModal.jsx`: rojo con registro inmediato en `SyncContext` (*Solicitudes y Aprobaciones*) cuando `esSolicitudCambio === true` y azul en conversación normal (`esSolicitudCambio === false`).
+  - Barra discreta de **"Intervenciones sugeridas"** en el chat de la llamada junto al campo de texto libre 100% operativo.
+  - Manejo resiliente de `getUserMedia`: ante ausencia de micrófono físico muestra un aviso sutil sin deshabilitar la sala, conservando activos el chat escrito y la síntesis de voz del Gemelo por altavoces (`speechSynthesis`).
+  - Compilación limpia verificada con `npm run build` (1.80s) y cero términos prohibidos en la UI.
 
 ## En Curso / Próximos Hitos
 - [x] Validación integral de las 7 pruebas funcionales y sincronización transversal entre los 4 módulos de SYNC 2030.

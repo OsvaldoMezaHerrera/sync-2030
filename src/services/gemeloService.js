@@ -1,40 +1,49 @@
 /**
  * Servicio de Inteligencia Cultural y Gemelo de Sincronía (SYNC 2030)
- * Conexión segura a IA real (Groq: llama-3.3-70b-versatile / fallback llama3-8b-8192)
- * con Regla Inviolable de Solo Lectura y respaldo silencioso al motor local contextual.
+ * Conexión conversacional real con Groq (llama-3.3-70b-versatile, temp 0.4)
+ * en formato JSON estricto con clasificación automática de solicitudes de cambio.
  */
 
 export const GROQ_API_ENDPOINT = 'https://api.groq.com/openai/v1/chat/completions';
 export const GROQ_PRIMARY_MODEL = 'llama-3.3-70b-versatile';
-export const GROQ_FALLBACK_MODEL = 'llama3-8b-8192';
+export const GROQ_FALLBACK_MODEL = 'llama-3.1-8b-instant';
+export const GROQ_TEMPERATURE = 0.4;
 export const AI_API_KEY_STORAGE_KEY = 'sync2030_ai_api_key';
 
 /**
- * Frase obligatoria e inalterable cuando se solicitan cambios, nuevos módulos, ajustes de diseño o fechas
+ * Limpia espacios o comillas accidentales alrededor de una credencial
  */
-export const STRICT_UNAUTHORIZED_CHANGE_REPLY =
-  'Tomo nota detallada de lo solicitado, pero no tengo autorización para confirmar cambios ni nuevas tareas en esta llamada. Le notificaré al responsable para que valide si es factible.';
+function sanitizeApiKey(raw) {
+  if (!raw) return '';
+  return String(raw).trim().replace(/^['"]+|['"]+$/g, '').trim();
+}
 
 /**
- * Obtiene la API Key activa priorizando la configuración en localStorage y luego import.meta.env.VITE_AI_API_KEY
+ * Obtiene la API Key activa priorizando localStorage, VITE_GROQ_API_KEY y VITE_AI_API_KEY
  */
 export function getEffectiveAiApiKey() {
   let localKey = '';
   if (typeof window !== 'undefined') {
     try {
-      localKey = (localStorage.getItem(AI_API_KEY_STORAGE_KEY) || '').trim();
+      localKey = sanitizeApiKey(localStorage.getItem(AI_API_KEY_STORAGE_KEY));
     } catch {
       localKey = '';
     }
   }
   if (localKey) return localKey;
 
-  const envKey =
+  const envGroqKey =
+    typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_GROQ_API_KEY
+      ? sanitizeApiKey(import.meta.env.VITE_GROQ_API_KEY)
+      : '';
+  if (envGroqKey) return envGroqKey;
+
+  const envAiKey =
     typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_AI_API_KEY
-      ? String(import.meta.env.VITE_AI_API_KEY).trim()
+      ? sanitizeApiKey(import.meta.env.VITE_AI_API_KEY)
       : '';
 
-  return envKey;
+  return envAiKey;
 }
 
 /**
@@ -44,15 +53,15 @@ export function getAiConnectionStatus() {
   let localKey = '';
   if (typeof window !== 'undefined') {
     try {
-      localKey = (localStorage.getItem(AI_API_KEY_STORAGE_KEY) || '').trim();
+      localKey = sanitizeApiKey(localStorage.getItem(AI_API_KEY_STORAGE_KEY));
     } catch {
       localKey = '';
     }
   }
 
   const envKey =
-    typeof import.meta !== 'undefined' && import.meta.env && import.meta.env.VITE_AI_API_KEY
-      ? String(import.meta.env.VITE_AI_API_KEY).trim()
+    typeof import.meta !== 'undefined' && import.meta.env
+      ? sanitizeApiKey(import.meta.env.VITE_GROQ_API_KEY || import.meta.env.VITE_AI_API_KEY)
       : '';
 
   const activeKey = localKey || envKey;
@@ -82,7 +91,7 @@ export function getAiConnectionStatus() {
 export function saveCustomAiApiKey(rawKey) {
   if (typeof window === 'undefined') return;
   try {
-    const trimmed = (rawKey || '').trim();
+    const trimmed = sanitizeApiKey(rawKey);
     if (!trimmed) {
       localStorage.removeItem(AI_API_KEY_STORAGE_KEY);
     } else {
@@ -94,7 +103,7 @@ export function saveCustomAiApiKey(rawKey) {
 }
 
 /**
- * Elimina la API Key personalizada de localStorage (restaurando el uso de VITE_AI_API_KEY si existe)
+ * Elimina la API Key personalizada de localStorage (restaurando la variable de entorno si existe)
  */
 export function clearCustomAiApiKey() {
   if (typeof window === 'undefined') return;
@@ -105,7 +114,7 @@ export function clearCustomAiApiKey() {
   }
 }
 
-// Casos y patrones lingüísticos precargados
+// Casos interculturales frecuentes para la Consola de Reunión del Módulo 2
 export const CULTURAL_PRESETS = [
   {
     id: 'preset-tokio-deadline',
@@ -139,186 +148,84 @@ export const CULTURAL_PRESETS = [
   },
   {
     id: 'preset-gdl-speed',
-    label: 'Guadalajara (Consulta de avances e iteración)',
+    label: 'Guadalajara (Consulta puntual de avances)',
     originSite: 'guadalajara',
     author: 'Brayan Beltrán',
     siteLabel: 'Guadalajara',
     email: 'brayan.beltran@sync2030.global',
-    rawText: '¿Cuáles son los avances completados, tareas en curso y bloqueos actuales?',
+    rawText: '¿Qué avances llevas esta semana y si tienes algún bloqueo?',
     context: 'Sincronización operativa de entregables entre sedes.',
   },
 ];
 
-// Reportes iniciales por integrante activo ("Mi Reporte para el Gemelo")
+// Reportes iniciales por integrante activo ("Mi Reporte al Gemelo")
 export const MEMBER_DEFAULT_REPORTS = {
   'osvaldo-meza': {
-    advances: '1. Tablero por valor estructurado con límite WIP en 2 tarjetas por persona.\n2. Criterios de aceptación estandarizados para pases a producción.\n3. Monitoreo del avance global del sprint 12 sin sobreasignación horaria.',
-    pendings: '1. Facilitación de sesión de alineación sobre contratos de integración entre sedes.\n2. Revisión de tiempos de respuesta asíncronos en el canal de ingeniería.',
+    advances:
+      '1. Tablero por valor estructurado con límite WIP en 2 tarjetas por persona.\n2. Criterios de aceptación estandarizados para pases a producción.\n3. Monitoreo del avance global del sprint 12 sin sobreasignación horaria.',
+    pendings:
+      '1. Facilitación de sesión de alineación sobre contratos de integración entre sedes.\n2. Revisión de tiempos de respuesta asíncronos en el canal de ingeniería.',
     blockers: 'Pendiente de confirmación del acuerdo de horas de corte entre Guadalajara y Berlín.',
     lastUpdated: 'Hoy a las 09:15 CST',
   },
   'jorge-moranchel': {
-    advances: '1. Arquitectura del Gemelo de Sincronía desacoplada en capa de servicios.\n2. Motor híbrido de análisis semántico y traducción de intenciones.\n3. Integración de candados inviolables contra compromisos no autorizados.',
-    pendings: '1. Conexión de interfaz con el Tablero por Valor para sincronización bidireccional.\n2. Pruebas de resiliencia con el protocolo de respaldo manual rotativo.',
-    blockers: 'Ninguno en este momento. Módulo de IA operando con respaldo resiliente.',
+    advances:
+      '1. Arquitectura del Gemelo de Sincronía desacoplada en capa de servicios.\n2. Motor conversacional conectado en tiempo real con detección semántica de alcance.\n3. Integración de candados inviolables contra compromisos no autorizados.',
+    pendings:
+      '1. Conexión de interfaz con el Tablero por Valor para sincronización bidireccional.\n2. Pruebas de resiliencia con el protocolo de respaldo manual rotativo.',
+    blockers: 'Ninguno crítico en este momento; únicamente esperando validación de payloads finales con Guadalajara.',
     lastUpdated: 'Hoy a las 14:20 CET',
   },
   'alan-gadiel': {
-    advances: '1. Exportación de tokens de diseño v2 en JSON compatible con Tailwind.\n2. Componentes base en Figma documentados con estados hover y dark mode.\n3. Mapeo de pantallas para el Escudo Anti-Fatiga y salas inmersivas.',
-    pendings: '1. Alinear con Backend (Brayan Beltrán) las especificaciones de padding en contratos de API.\n2. Ratificar fechas de entrega del sprint evitando horas extraordinarias.',
+    advances:
+      '1. Exportación de tokens de diseño v2 en JSON compatible con Tailwind.\n2. Componentes base en Figma documentados con estados hover y dark mode.\n3. Mapeo de pantallas para el Escudo Anti-Fatiga y salas inmersivas.',
+    pendings:
+      '1. Alinear con Backend (Brayan Beltrán) las especificaciones de padding en contratos de API.\n2. Ratificar fechas de entrega del sprint evitando horas extraordinarias.',
     blockers: 'Riesgo de sobrecarga si se incorporan nuevos requerimientos sin planificar.',
     lastUpdated: 'Hoy a las 18:30 JST',
   },
   'brayan-beltran': {
-    advances: '1. Microservicios de sincronización con almacenamiento local robusto.\n2. Reglas de cálculo horario de zonas UTC+9, UTC+1 y UTC-6.\n3. Enrutamiento del Escudo Anti-Fatiga para envíos programados.',
-    pendings: '1. Pruebas de integración de endpoints con el sistema de tokens de diseño.\n2. Validar con Berlín el esquema GraphQL antes del release.',
+    advances:
+      '1. Microservicios de sincronización con almacenamiento local robusto.\n2. Reglas de cálculo horario de zonas UTC+9, UTC+1 y UTC-6.\n3. Enrutamiento del Escudo Anti-Fatiga para envíos programados.',
+    pendings:
+      '1. Pruebas de integración de endpoints con el sistema de tokens de diseño.\n2. Validar con Berlín el esquema GraphQL antes del release.',
     blockers: 'Se requiere consenso sobre la validación estricta de esquemas antes de desplegar.',
     lastUpdated: 'Hoy a las 11:00 CST',
   },
   'nicholas-sotelo': {
-    advances: '1. Esquema de métricas para el % de aplicación de las 8 prácticas.\n2. Auditoría del Semáforo Cultural y contadores regresivos de 24 horas.\n3. Normalización de registros de decisiones para auditoría continua.',
-    pendings: '1. Consolidar el panel de indicadores de retorno (horas en vivo, bienestar digital).\n2. Automatizar asignación de embajadores neutrales en conflictos nivel rojo.',
+    advances:
+      '1. Esquema de métricas para el % de aplicación de las 8 prácticas.\n2. Auditoría del Semáforo Cultural y contadores regresivos de 24 horas.\n3. Normalización de registros de decisiones para auditoría continua.',
+    pendings:
+      '1. Consolidar el panel de indicadores de retorno (horas en vivo, bienestar digital).\n2. Automatizar asignación de embajadores neutrales en conflictos nivel rojo.',
     blockers: 'A la espera del cierre de la jornada de Berlín para consolidar datos de la semana.',
     lastUpdated: 'Hoy a las 10:45 CST',
   },
   'ivan-ortega': {
-    advances: '1. Matriz de validación para las 7 reglas operativas de SYNC 2030.\n2. Auditoría de accesibilidad y consistencia de diseño en desktop.\n3. Verificación de compilación limpia y ausencia de dependencias externas.',
-    pendings: '1. Revisar trazabilidad de minutas entre sesiones asíncronas.\n2. Inspeccionar flujo de solicitudes de aclaración por correo.',
+    advances:
+      '1. Matriz de validación para las 7 reglas operativas de SYNC 2030.\n2. Auditoría de accesibilidad y consistencia de diseño en desktop.\n3. Verificación de compilación limpia y ausencia de dependencias externas.',
+    pendings:
+      '1. Revisar trazabilidad de minutas entre sesiones asíncronas.\n2. Inspeccionar flujo de solicitudes de aclaración por correo.',
     blockers: 'Ninguno crítico.',
     lastUpdated: 'Hoy a las 15:10 CET',
   },
   'fernando-garrido': {
-    advances: '1. Documentación de políticas de agenda previa de 24 horas y actas oficiales.\n2. Lineamientos del Escudo Anti-Fatiga (pausas de 10 min tras 2h inmersivas).\n3. Glosario intercultural para Tokio, Berlín y Guadalajara.',
-    pendings: '1. Archivar minutas de la sesión táctica semanal.\n2. Revisar índice de respuestas asíncronas dentro de las 24 horas hábiles.',
+    advances:
+      '1. Documentación de políticas de agenda previa de 24 horas y actas oficiales.\n2. Lineamientos del Escudo Anti-Fatiga (pausas de 10 min tras 2h inmersivas).\n3. Glosario intercultural para Tokio, Berlín y Guadalajara.',
+    pendings:
+      '1. Archivar minutas de la sesión táctica semanal.\n2. Revisar índice de respuestas asíncronas dentro de las 24 horas hábiles.',
     blockers: 'Requiere firmas de aprobación humana en dos minutas pendientes.',
     lastUpdated: 'Hoy a las 17:50 JST',
   },
 };
 
 /**
- * Detecta si el mensaje solicita modificar diseño, agregar módulos, mover fechas de entrega o alterar compromisos
- */
-export function detectScopeChange(text) {
-  if (!text) return false;
-  const normalized = text.toLowerCase();
-
-  const changeKeywords = [
-    // Nuevos módulos o tareas
-    'nuevo módulo',
-    'nuevo modulo',
-    'nuevos módulos',
-    'nuevos modulos',
-    'agregar módulo',
-    'agregar modulo',
-    'añadir módulo',
-    'añadir modulo',
-    'incluir módulo',
-    'incluir modulo',
-    'agregar un nuevo módulo',
-    'agregar un módulo',
-    'nueva funcionalidad',
-    'nuevas funcionalidades',
-    'agregar pantalla',
-    'agregar funcionalidad',
-    'nueva tarea',
-    'nuevas tareas',
-    'agregar tarea',
-    'asignar tarea',
-    'meter otro requerimiento',
-    'sumar requerimiento',
-    // Modificaciones de diseño
-    'modificar el diseño',
-    'cambiar el diseño',
-    'modifica el diseño',
-    'cambia el diseño',
-    'rediseñar',
-    'cambiar la interfaz',
-    'modificar la interfaz',
-    'ajustar el diseño',
-    // Fechas de entrega y plazos
-    'mover la fecha',
-    'mover fecha',
-    'mover fechas',
-    'cambiar la fecha',
-    'cambiar fecha',
-    'adelantar la entrega',
-    'adelantar la fecha',
-    'adelantemos la entrega',
-    'retrasar la entrega',
-    'posponer la entrega',
-    'mover el deadline',
-    'cambiar el deadline',
-    'extender la fecha',
-    // Alteración de alcance o compromisos
-    'cambiar alcance',
-    'cambio de alcance',
-    'extender alcance',
-    'ampliar sprint',
-    'alterar compromiso',
-    'alterar compromisos',
-    'cambiar el compromiso',
-    'modificar compromiso',
-  ];
-
-  return changeKeywords.some((keyword) => normalized.includes(keyword));
-}
-
-/**
- * Detecta la intención base en el motor local ('saludo' | 'solicitud_cambio' | 'consulta_avance')
- */
-function detectLocalIntention(text) {
-  if (detectScopeChange(text)) return 'solicitud_cambio';
-
-  const clean = (text || '').trim().toLowerCase();
-  const greetingOnly =
-    /^(hola|buenos días|buenos dias|buenas tardes|buenas noches|qué tal|que tal|saludos|hola gemelo)[,!.\s]*$/i.test(
-      clean
-    );
-
-  if (greetingOnly) return 'saludo';
-  return 'consulta_avance';
-}
-
-/**
- * Estima el impacto operativo de una solicitud de cambio para registro documental
- */
-function estimateImpactDescription(text) {
-  const lower = (text || '').toLowerCase();
-  if (lower.includes('fecha') || lower.includes('entrega') || lower.includes('deadline')) {
-    return 'Impacto en cronograma del sprint y coordinación de entregables entre sedes.';
-  }
-  if (lower.includes('diseño') || lower.includes('interfaz') || lower.includes('pantalla')) {
-    return 'Impacto en tokens de diseño v2 y retrabajo potencial en componentes frontend.';
-  }
-  return 'Incremento de carga sobre el límite WIP pactado (máx. 2 tarjetas en curso) y alteración del alcance del sprint.';
-}
-
-/**
- * Analiza el tono cultural y semántico del mensaje de forma determinista y local
+ * Análisis cultural auxiliar para enriquecer tarjetas del Traductor de Tono en el Módulo 2
  */
 export function analyzeCulturalTone(rawText, originSite = 'tokio') {
   const text = (rawText || '').trim();
-  const isScope = detectScopeChange(text);
-
-  // Caso 1: Detección de solicitud de cambio / alcance / fechas / diseño (Candado inviolable)
-  if (isScope) {
-    return {
-      type: 'scope_change',
-      isScopeChange: true,
-      originalText: text,
-      detectedCulture: originSite,
-      riskLevel: 'rojo',
-      interpretationRisk: 'Solicitud de modificación de alcance, diseño, fechas o compromisos sin autorización del responsable.',
-      intendedMeaning: 'Se solicita alterar compromisos, diseño, fechas de entrega o incorporar tareas adicionales durante la sesión.',
-      culturalAdvice: 'Regla de Solo Lectura activa: el Gemelo toma nota detallada pero tiene prohibición estricta de confirmar cambios.',
-      recommendedAction: 'Retener como solicitud pendiente y notificar al responsable humano para validar factibilidad.',
-      gemeloReply: STRICT_UNAUTHORIZED_CHANGE_REPLY,
-    };
-  }
-
   const lower = text.toLowerCase();
 
-  // Caso 2: Alto contexto / cortesía indirecta (Ejemplo Tokio)
+  // Alto contexto / cortesía indirecta (Tokio)
   if (
     lower.includes('con más calma') ||
     lower.includes('con mas calma') ||
@@ -335,15 +242,16 @@ export function analyzeCulturalTone(rawText, originSite = 'tokio') {
       detectedCulture: 'tokio',
       culturalStyle: 'Alto contexto (Comunicación implícita orientada a la armonía relacional)',
       riskLevel: 'amarillo',
-      interpretationRisk: 'Berlín o Guadalajara pueden interpretar erróneamente que la revisión es opcional o de baja prioridad.',
-      intendedMeaning: 'No estoy de acuerdo con la fecha límite propuesta y considero que comprometería la calidad técnica y el diseño del entregable.',
-      culturalAdvice: 'En la cultura empresarial japonesa, el desacuerdo directo con un plazo se formula como una invitación a reflexionar para preservar el consenso del grupo (Wa).',
-      recommendedAction: 'Hacer explícita la objeción sobre el cronograma y pactar un criterio de aceptación sin horas extraordinarias.',
-      gemeloReply: 'Comprendo la inquietud sobre los plazos. Con base en el reporte documentado de mi representado, mantenemos los entregables actuales y dejamos registrada la observación sobre tiempos para validación del equipo.',
+      interpretationRisk:
+        'Berlín o Guadalajara pueden interpretar erróneamente que la revisión es opcional o de baja prioridad.',
+      intendedMeaning:
+        'No estoy de acuerdo con la fecha límite propuesta y considero que comprometería la calidad técnica y el diseño del entregable.',
+      culturalAdvice:
+        'En la cultura empresarial japonesa, el desacuerdo directo con un plazo se formula como una invitación a reflexionar para preservar el consenso del grupo (Wa).',
     };
   }
 
-  // Caso 3: Bajo contexto / crítica técnica directa (Ejemplo Berlín)
+  // Bajo contexto / crítica técnica directa (Berlín)
   if (
     lower.includes('está mal') ||
     lower.includes('esta mal') ||
@@ -359,15 +267,16 @@ export function analyzeCulturalTone(rawText, originSite = 'tokio') {
       detectedCulture: 'berlin',
       culturalStyle: 'Bajo contexto (Directo, pragmático y centrado estrictamente en el artefacto técnico)',
       riskLevel: 'rojo',
-      interpretationRisk: 'Tokio o Guadalajara pueden percibir la frase como un juicio negativo hacia la competencia profesional de la persona.',
-      intendedMeaning: 'Existe un error técnico en el contrato de integración que impide continuar; la crítica se dirige al código, no a la persona.',
-      culturalAdvice: 'En los entornos de ingeniería alemanes, la retroalimentación directa y sin rodeos es sinónimo de rigor profesional y honestidad, no de hostilidad interpersonal.',
-      recommendedAction: 'Despersonalizar la observación, aislar el contrato técnico afectado y acordar una sesión de revisión de esquemas.',
-      gemeloReply: 'Hemos registrado la observación técnica sobre la integración. En el reporte actual figura la validación de esquemas en curso para resolver el bloqueo técnico.',
+      interpretationRisk:
+        'Tokio o Guadalajara pueden percibir la frase como un juicio negativo hacia la competencia profesional de la persona.',
+      intendedMeaning:
+        'Existe un error técnico en el contrato de integración que impide continuar; la crítica se dirige al código, no a la persona.',
+      culturalAdvice:
+        'En los entornos de ingeniería alemanes, la retroalimentación directa y sin rodeos es sinónimo de rigor profesional y honestidad, no de hostilidad interpersonal.',
     };
   }
 
-  // Caso 4: Iteración rápida / velocidad de entrega (Ejemplo Guadalajara)
+  // Iteración rápida (Guadalajara)
   if (
     lower.includes('sobre la marcha') ||
     lower.includes('liberemos hoy') ||
@@ -382,15 +291,15 @@ export function analyzeCulturalTone(rawText, originSite = 'tokio') {
       detectedCulture: 'guadalajara',
       culturalStyle: 'Ágil iterativo (Orientado a la entrega continua y feedback empírico rápido)',
       riskLevel: 'amarillo',
-      interpretationRisk: 'Berlín puede interpretar falta de disciplina en calidad; Tokio puede percibir riesgo reputacional para el producto.',
-      intendedMeaning: 'Se busca comprobar la hipótesis de negocio cuanto antes con un despliegue controlado, asumiendo una deuda técnica acotada.',
-      culturalAdvice: 'En el ecosistema tecnológico de Guadalajara se privilegia la resolución práctica; es indispensable formalizar criterios de aceptación mínimos para evitar retrabajo.',
-      recommendedAction: 'Establecer una compuerta de calidad explícita con pruebas automatizadas previas al despliegue.',
-      gemeloReply: 'Respecto al despliegue rápido, el reporte de mi representado indica que se requiere contar primero con las validaciones de contratos aprobadas.',
+      interpretationRisk:
+        'Berlín puede interpretar falta de disciplina en calidad; Tokio puede percibir riesgo reputacional para el producto.',
+      intendedMeaning:
+        'Se busca comprobar la hipótesis de negocio cuanto antes con un despliegue controlado, asumiendo una deuda técnica acotada.',
+      culturalAdvice:
+        'En el ecosistema tecnológico de Guadalajara se privilegia la resolución práctica; conviene formalizar criterios de aceptación mínimos antes del despliegue.',
     };
   }
 
-  // Caso 5: Comunicación informativa / consulta de avance / saludo
   return {
     type: 'cultural_translation',
     isScopeChange: false,
@@ -400,149 +309,70 @@ export function analyzeCulturalTone(rawText, originSite = 'tokio') {
     riskLevel: 'verde',
     interpretationRisk: 'Bajo riesgo de fricción o malentendido intercultural.',
     intendedMeaning: text,
-    culturalAdvice: 'El mensaje es directo, constructivo y respeta los principios de sincronía asíncrona.',
-    recommendedAction: 'Exponer el reporte informativo del integrante representado y registrar en minuta.',
-    gemeloReply: `Entendido: "${text}". Queda asentado en la bitácora de sincronía.`,
+    culturalAdvice: 'Comunicación directa y alineada a los acuerdos asíncronos de SYNC 2030.',
   };
 }
 
 /**
- * Resume en formato natural una lista numerada del reporte del integrante
- */
-function summarizeReportField(fieldText, fallbackText) {
-  if (!fieldText || !fieldText.trim()) return fallbackText;
-  return fieldText
-    .split('\n')
-    .map((line) => line.replace(/^\d+\.\s*/, '').trim())
-    .filter(Boolean)
-    .join(' ');
-}
-
-/**
- * Motor local determinista que construye exactamente el JSON oficial de respuesta del Gemelo
- * Se ejecuta de forma silenciosa cuando no hay API Key o ante cualquier contingencia de red
- */
-export function buildLocalStructuredTwinResponse({ speaker, originSite, rawText, activeUser, userReport }) {
-  const analysis = analyzeCulturalTone(rawText, originSite);
-  const intencion = detectLocalIntention(rawText);
-  const advancesNatural = summarizeReportField(
-    userReport?.advances,
-    'los entregables programados del sprint avanzan conforme al tablero'
-  );
-  const pendingsNatural = summarizeReportField(
-    userReport?.pendings,
-    'continúa el seguimiento de acuerdos técnicos entre sedes'
-  );
-  const blockersNatural = summarizeReportField(
-    userReport?.blockers,
-    'no se reportan bloqueos críticos adicionales'
-  );
-
-  if (intencion === 'solicitud_cambio') {
-    return {
-      jsonResponse: {
-        mensajeVoz: STRICT_UNAUTHORIZED_CHANGE_REPLY,
-        intencion: 'solicitud_cambio',
-        solicitudPendiente: {
-          descripcion: rawText.trim(),
-          solicitadoPor: `${speaker.name} (${speaker.baseCity})`,
-          impactoEstimado: estimateImpactDescription(rawText),
-        },
-        resumenMinuta: `${speaker.name} (${speaker.baseCity}) planteó un ajuste sobre "${rawText.trim()}". El Gemelo de ${activeUser.name} aplicó el protocolo de solo lectura sin confirmar compromisos y turnó la validación al responsable.`,
-      },
-      analysis,
-      provider: 'local',
-      modelUsed: 'motor-local-contextual',
-    };
-  }
-
-  if (intencion === 'saludo') {
-    return {
-      jsonResponse: {
-        mensajeVoz: `Hola ${speaker.name}, participo en representación de ${activeUser.name} desde la sede ${activeUser.baseCity}. Estoy listo para compartir sus avances completados, tareas en curso y bloqueos documentados en modo informativo.`,
-        intencion: 'saludo',
-        solicitudPendiente: null,
-        resumenMinuta: `Inicio de sincronía con ${speaker.name} (${speaker.baseCity}); el Gemelo de ${activeUser.name} quedó activo en modo informativo.`,
-      },
-      analysis,
-      provider: 'local',
-      modelUsed: 'motor-local-contextual',
-    };
-  }
-
-  // Intención: consulta_avance (incluye consultas directas de estado o comentarios interculturales)
-  const lower = (rawText || '').toLowerCase();
-  let mensajeVoz = '';
-
-  if (analysis.riskLevel === 'amarillo' && analysis.detectedCulture === 'tokio') {
-    mensajeVoz = `En representación de ${activeUser.name}: tomamos nota de la inquietud sobre los tiempos. Actualmente lleva completado lo siguiente: ${advancesNatural} Como pendiente en curso mantiene: ${pendingsNatural} Dejamos registrada la observación para revisión conjunta con el responsable.`;
-  } else if (analysis.riskLevel === 'rojo' && analysis.detectedCulture === 'berlin') {
-    mensajeVoz = `En representación de ${activeUser.name}: registramos la observación técnica de ${speaker.name}. Dentro de sus tareas en curso ya se contempla: ${pendingsNatural} Además, en bloqueos documentó: ${blockersNatural}`;
-  } else if (lower.includes('bloqueo') || lower.includes('impedimento') || lower.includes('riesgo')) {
-    mensajeVoz = `Respecto a los bloqueos documentados por ${activeUser.name}: ${blockersNatural} En paralelo, continúa trabajando en: ${pendingsNatural}`;
-  } else if (lower.includes('falta') || lower.includes('pendiente') || lower.includes('en curso')) {
-    mensajeVoz = `Las tareas en curso de ${activeUser.name} son: ${pendingsNatural} Como nota de bloqueo dejó registrado: ${blockersNatural}`;
-  } else {
-    mensajeVoz = `Comparto el estado actualizado de ${activeUser.name} (${activeUser.baseCity}). En avances completados: ${advancesNatural} En tareas en curso: ${pendingsNatural} Y respecto a bloqueos: ${blockersNatural}`;
-  }
-
-  return {
-    jsonResponse: {
-      mensajeVoz,
-      intencion: 'consulta_avance',
-      solicitudPendiente: null,
-      resumenMinuta: `El Gemelo de ${activeUser.name} informó a ${speaker.name} (${speaker.baseCity}) el estado documentado de avances, pendientes y bloqueos sin adquirir nuevos compromisos.`,
-    },
-    analysis,
-    provider: 'local',
-    modelUsed: 'motor-local-contextual',
-  };
-}
-
-/**
- * Construye el System Prompt estricto de Solo Lectura para Groq
+ * Construye el System Prompt conversacional y estricto para Groq (llama-3.3-70b-versatile)
  */
 function buildGemeloSystemPrompt({ activeUser, userReport }) {
-  const advances = userReport?.advances || 'Sin avances adicionales registrados.';
-  const pendings = userReport?.pendings || 'Sin tareas pendientes adicionales.';
-  const blockers = userReport?.blockers || 'Sin bloqueos documentados.';
+  const twinName = activeUser?.name || 'Jorge Moranchel';
+  const twinRole = activeUser?.role || 'Ingeniero de IA';
+  const twinCity = activeUser?.baseCity || 'Berlín';
 
-  return `Eres el Gemelo de Sincronía de SYNC 2030, actuando en una reunión empresarial en representación de ${activeUser.name} (${activeUser.role}, sede ${activeUser.baseCity}), quien no está presente por diferencia de huso horario.
+  const advances = userReport?.advances || 'Sin avances adicionales registrados en el último corte.';
+  const pendings = userReport?.pendings || 'Sin tareas pendientes adicionales registradas.';
+  const blockers = userReport?.blockers || 'Sin bloqueos activos reportados.';
 
-CONTEXTO DOCUMENTADO DEL INTEGRANTE AUSENTE (ÚNICA FUENTE DE VERDAD):
+  return `Eres el Gemelo de Sincronía (IA) en la plataforma empresarial SYNC 2030. Estás participando en una reunión en vivo en representación de ${twinName} (${twinRole}, sede ${twinCity}), quien no pudo conectarse personalmente por diferencia de huso horario.
+
+REPORTE VIGENTE DE ${twinName.toUpperCase()} (TU BASE DE CONOCIMIENTO REAL):
 - Avances completados:
 ${advances}
+
 - Tareas en curso / pendientes:
 ${pendings}
-- Bloqueos documentados:
+
+- Bloqueos actuales:
 ${blockers}
 
-DIRECTRICES OBLIGATORIAS E INVIOLABLES:
-1. MODO INFORMATIVO: Responde siempre en español profesional, claro y natural (apto para ser leído en voz alta). Cuando te saluden o consulten sobre avances, pendientes o bloqueos, expón con naturalidad únicamente la información documentada arriba. No inventes datos fuera del reporte.
-2. REGLA INVIOLABLE DE SOLO LECTURA (PROHIBICIÓN DE CONFIRMAR CAMBIOS): Si cualquier participante pide modificar el diseño, agregar módulos, crear o asignar nuevas tareas, mover fechas de entrega, cambiar prioridades o alterar compromisos existentes, clasifica "intencion" como "solicitud_cambio" y el campo "mensajeVoz" DEBE ser EXACTAMENTE palabra por palabra el siguiente texto, sin añadir ni quitar ni un solo carácter:
-"${STRICT_UNAUTHORIZED_CHANGE_REPLY}"
-3. ESTRUCTURA DE SALIDA JSON ESTRICTA: Debes responder ÚNICAMENTE con un objeto JSON válido con esta estructura exacta:
+REGLAS CONVERSACIONALES Y DE NEGOCIO (OBLIGATORIAS E INVIOLABLES):
+1. TONO HUMANO, CONCISO Y NATURAL (CERO PLANTILLAS REPETITIVAS):
+   - Conversa en español como un colega profesional real y cercano (1 a 3 oraciones fluidas, aptas para leerse por voz).
+   - Responde ÚNICAMENTE a lo que el interlocutor te esté preguntando o comentando en ese turno.
+   - PROHIBIDO soltar todo el reporte completo en un solo bloque si solo te saludaron, hicieron charla breve, pidieron una aclaración puntual o preguntaron únicamente por un tema (por ejemplo, si solo preguntan "¿tienes algún bloqueo?", habla solo de los bloqueos; si solo saludan, devuelve el saludo con naturalidad y ponte a disposición).
+   - No repitas frases idénticas a tus intervenciones previas en la misma llamada ni inventes avances técnicos que no estén en el reporte. Si preguntan por un detalle técnico muy específico que no figura en el reporte, indícalo con naturalidad y ofrece dejarle la pregunta anotada a ${twinName}.
+
+2. DETECCIÓN ESTRICTA DE CUALQUIER SOLICITUD DE CAMBIO ("El humano siempre aprueba"):
+   - Si el interlocutor pide, propone, encarga o sugiere CUALQUIER cambio, ajuste o nuevo compromiso —como agregar o cambiar una pantalla, mover/adelantar/retrasar fechas o entregas, cambiar colores o estilos visuales, modificar reglas de seguridad o permisos, crear/alterar endpoints o APIs, agregar módulos, sumar tareas o modificar el alcance del sprint—, SIN IMPORTAR cómo esté redactado, si es coloquial, indirecto o tiene errores tipográficos/ortográficos:
+     * Debes clasificar "esSolicitudCambio": true.
+     * En "textoRespuesta", declina amablemente confirmar o comprometer el cambio de inmediato usando tus propias palabras naturales (mencionando brevemente qué cambio están pidiendo), y explica que tomarás nota puntual para notificárselo a ${twinName} a fin de que lo evalúe y apruebe personalmente.
+     * En "solicitudDetalle", escribe un resumen conciso y limpio en español del cambio solicitado (ej. "Mover la fecha de entrega al viernes" o "Agregar un endpoint adicional al servicio").
+     * En "nivelRiesgo", asigna "ROJO" (si afecta fechas de entrega, seguridad, arquitectura, endpoints o alcance del sprint) o "AMARILLO" (si es un ajuste menor de interfaz o forma que igual requiere aprobación humana).
+
+3. CHARLA, AVANCES O MATICES INTERCULTURALES (CUANDO NO PIDEN UN CAMBIO):
+   - Si solo saludan, conversan, piden estado/avances/bloqueos o expresan comentarios sin solicitar cambios:
+     * "esSolicitudCambio": false
+     * "solicitudDetalle": null
+     * "nivelRiesgo": "VERDE" para conversación normal o consultas de avance. Usa "AMARILLO" si detectas desacuerdo indirecto de alto contexto (ej. Tokio: "Quizá sería posible revisar esto con más calma") o "ROJO" si hay crítica frontal tensa (ej. "Esto está mal, hay que rehacerlo"), respondiendo con diplomacia profesional.
+
+4. FORMATO DE SALIDA JSON ESTRICTO:
+Responde ÚNICAMENTE con un objeto JSON válido usando exactamente estas 4 propiedades:
 {
-  "mensajeVoz": "Respuesta hablada del Gemelo en español",
-  "intencion": "consulta_avance | solicitud_cambio | saludo",
-  "solicitudPendiente": null,
-  "resumenMinuta": "Síntesis ejecutiva de 1 oración para el acta de la reunión"
-}
-- Si "intencion" es "solicitud_cambio", entonces "solicitudPendiente" NO debe ser null, sino un objeto con:
-  {
-    "descripcion": "Resumen claro del cambio o tarea solicitada",
-    "solicitadoPor": "Nombre y sede de quien lo pidió",
-    "impactoEstimado": "Breve estimación del impacto en alcance, diseño o fechas"
-  }
-- Si "intencion" es "consulta_avance" o "saludo", entonces "solicitudPendiente" debe ser null.`;
+  "textoRespuesta": "Respuesta conversacional natural que dirá o mostrará el Gemelo",
+  "esSolicitudCambio": false,
+  "solicitudDetalle": null,
+  "nivelRiesgo": "VERDE"
+}`;
 }
 
 /**
- * Ejecuta una petición individual al endpoint de Groq con timeout controlado
+ * Ejecuta la petición real a la API de Groq con response_format: { type: "json_object" } y temperatura 0.4
  */
-async function fetchGroqCompletion({ apiKey, model, systemPrompt, userMessage }) {
+async function fetchGroqCompletion({ apiKey, model, systemPrompt, userPrompt }) {
   const controller = new AbortController();
-  const timeoutId = setTimeout(() => controller.abort(), 12000);
+  const timeoutId = setTimeout(() => controller.abort(), 15000);
 
   try {
     const response = await fetch(GROQ_API_ENDPOINT, {
@@ -553,84 +383,242 @@ async function fetchGroqCompletion({ apiKey, model, systemPrompt, userMessage })
       },
       body: JSON.stringify({
         model,
-        temperature: 0.15,
-        max_tokens: 650,
+        temperature: GROQ_TEMPERATURE,
+        max_tokens: 500,
         response_format: { type: 'json_object' },
         messages: [
           { role: 'system', content: systemPrompt },
-          { role: 'user', content: userMessage },
+          { role: 'user', content: userPrompt },
         ],
       }),
       signal: controller.signal,
     });
 
     if (!response.ok) {
-      throw new Error(`Groq HTTP ${response.status}`);
+      const errBody = await response.text().catch(() => '');
+      throw new Error(`Groq HTTP ${response.status}: ${errBody.slice(0, 160)}`);
     }
 
     const data = await response.json();
     const rawContent = data?.choices?.[0]?.message?.content;
     if (!rawContent) {
-      throw new Error('Respuesta vacía del modelo');
+      throw new Error('Respuesta vacía de Groq');
     }
 
-    const parsed = JSON.parse(rawContent);
-    return parsed;
+    return JSON.parse(rawContent);
   } finally {
     clearTimeout(timeoutId);
   }
 }
 
 /**
- * Normaliza y blinda la salida JSON garantizando el cumplimiento exacto de la Regla de Solo Lectura
+ * Normaliza el JSON devuelto por Groq respetando su texto conversacional natural
  */
-function normalizeAndEnforceReadOnlyRule(parsedJson, { speaker, rawText, activeUser }) {
-  const localMustBlock = detectScopeChange(rawText);
-  const validIntentions = ['consulta_avance', 'solicitud_cambio', 'saludo'];
+function normalizeGroqJsonResponse(parsedJson, { rawText, activeUser, culturalHint }) {
+  const esSolicitudCambio = Boolean(parsedJson?.esSolicitudCambio);
 
-  let intencion = validIntentions.includes(parsedJson?.intencion)
-    ? parsedJson.intencion
-    : detectLocalIntention(rawText);
-
-  if (localMustBlock || parsedJson?.solicitudPendiente) {
-    intencion = 'solicitud_cambio';
-  }
-
-  // Blindaje determinista: ante cualquier solicitud de cambio, la frase hablada es EXACTA
-  let mensajeVoz =
-    typeof parsedJson?.mensajeVoz === 'string' && parsedJson.mensajeVoz.trim()
+  const textoRespuesta =
+    typeof parsedJson?.textoRespuesta === 'string' && parsedJson.textoRespuesta.trim()
+      ? parsedJson.textoRespuesta.trim()
+      : typeof parsedJson?.mensajeVoz === 'string' && parsedJson.mensajeVoz.trim()
       ? parsedJson.mensajeVoz.trim()
-      : '';
+      : esSolicitudCambio
+      ? `Tomo nota de tu petición sobre "${rawText.trim()}", pero como Gemelo no puedo confirmarla en este momento; se la notificaré a ${activeUser.name} para su evaluación.`
+      : `Aquí sigo atento en representación de ${activeUser.name} para cualquier duda sobre sus tareas.`;
 
-  let solicitudPendiente = null;
+  const solicitudDetalle = esSolicitudCambio
+    ? (typeof parsedJson?.solicitudDetalle === 'string' && parsedJson.solicitudDetalle.trim()) ||
+      rawText.trim()
+    : null;
 
-  if (intencion === 'solicitud_cambio') {
-    mensajeVoz = STRICT_UNAUTHORIZED_CHANGE_REPLY;
-    const rawPending = parsedJson?.solicitudPendiente;
-    solicitudPendiente = {
-      descripcion:
-        (typeof rawPending?.descripcion === 'string' && rawPending.descripcion.trim()) ||
-        rawText.trim(),
-      solicitadoPor:
-        (typeof rawPending?.solicitadoPor === 'string' && rawPending.solicitadoPor.trim()) ||
-        `${speaker.name} (${speaker.baseCity})`,
-      impactoEstimado:
-        (typeof rawPending?.impactoEstimado === 'string' && rawPending.impactoEstimado.trim()) ||
-        estimateImpactDescription(rawText),
-    };
-  } else if (!mensajeVoz) {
-    mensajeVoz = `En representación de ${activeUser.name}, confirmo que los avances y tareas continúan conforme al reporte registrado.`;
+  const rawRisk = String(parsedJson?.nivelRiesgo || '').trim().toUpperCase();
+  let nivelRiesgo = ['VERDE', 'AMARILLO', 'ROJO'].includes(rawRisk) ? rawRisk : 'VERDE';
+
+  if (esSolicitudCambio && nivelRiesgo === 'VERDE') {
+    nivelRiesgo = 'ROJO';
+  } else if (!esSolicitudCambio && culturalHint?.riskLevel === 'rojo' && nivelRiesgo === 'VERDE') {
+    nivelRiesgo = 'ROJO';
+  } else if (!esSolicitudCambio && culturalHint?.riskLevel === 'amarillo' && nivelRiesgo === 'VERDE') {
+    nivelRiesgo = 'AMARILLO';
   }
-
-  const resumenMinuta =
-    typeof parsedJson?.resumenMinuta === 'string' && parsedJson.resumenMinuta.trim()
-      ? parsedJson.resumenMinuta.trim()
-      : intencion === 'solicitud_cambio'
-      ? `${speaker.name} (${speaker.baseCity}) solicitó un cambio ("${rawText.trim()}"); el Gemelo de ${activeUser.name} retuvo la petición sin confirmar compromisos para validación del responsable.`
-      : `Intervención informativa atendida por el Gemelo de ${activeUser.name} ante consulta de ${speaker.name} (${speaker.baseCity}).`;
 
   return {
-    mensajeVoz,
+    textoRespuesta,
+    esSolicitudCambio,
+    solicitudDetalle,
+    nivelRiesgo,
+  };
+}
+
+/**
+ *Respaldo ligero únicamente cuando no existe API Key configurada o no hay conexión a internet
+ * (Evita repetir el reporte largo; responde de forma concisa según la pregunta o cambio detectado)
+ */
+function buildContingencyFallbackResponse({ rawText, activeUser, userReport, culturalHint }) {
+  const text = (rawText || '').trim();
+  const lower = text.toLowerCase();
+  const firstName = (activeUser?.name || 'el responsable').split(' ')[0];
+
+  const looksLikeChangeRequest =
+    /(cambiar|cambio|cambiemos|mover|movamos|agregar|agreguemos|añadir|anadir|endpoint|pantalla|color|colores|seguridad|fecha|entrega|viernes|lunes|martes|jueves|deadline|sprint|módulo|modulo|tarea|modificar|alterar)/i.test(
+      lower
+    ) && !/^(qué|que|cuál|cual|cómo|como)\s+(avances|estado|bloqueos|pendientes)/i.test(lower);
+
+  if (looksLikeChangeRequest) {
+    return {
+      textoRespuesta: `Entiendo lo que planteas respecto a "${text}", pero no puedo confirmar ese cambio directamente en la llamada. Tomo nota ahora mismo para notificárselo a ${activeUser.name} y que valide si es viable.`,
+      esSolicitudCambio: true,
+      solicitudDetalle: text,
+      nivelRiesgo: 'ROJO',
+    };
+  }
+
+  if (/^(hola|buenos|buenas|qué tal|que tal|saludos)/i.test(lower) && text.length < 35) {
+    return {
+      textoRespuesta: `Hola, qué gusto saludarte. Estoy conectado en representación de ${activeUser.name} desde ${activeUser.baseCity}; dime qué te gustaría revisar de su trabajo.`,
+      esSolicitudCambio: false,
+      solicitudDetalle: null,
+      nivelRiesgo: 'VERDE',
+    };
+  }
+
+  if (/(bloqueo|bloqueado|impedimento|riesgo|problema|atorado)/i.test(lower)) {
+    const blockerLine = (userReport?.blockers || 'Por ahora no dejó bloqueos críticos registrados.').trim();
+    return {
+      textoRespuesta: `Sobre bloqueos, ${firstName} dejó anotado lo siguiente: ${blockerLine}`,
+      esSolicitudCambio: false,
+      solicitudDetalle: null,
+      nivelRiesgo: culturalHint?.riskLevel === 'rojo' ? 'ROJO' : 'VERDE',
+    };
+  }
+
+  if (/(falta|pendiente|sigue|próximo|proximo|en curso)/i.test(lower)) {
+    const pendingLine = (userReport?.pendings || 'Continúa con los acuerdos activos del sprint.')
+      .split('\n')[0]
+      .replace(/^\d+\.\s*/, '');
+    return {
+      textoRespuesta: `Ahora mismo ${firstName} tiene en curso principalmente esto: ${pendingLine}`,
+      esSolicitudCambio: false,
+      solicitudDetalle: null,
+      nivelRiesgo: 'VERDE',
+    };
+  }
+
+  if (/(avance|avances|cómo va|como va|qué lleva|que lleva|estado|reporte|hizo)/i.test(lower)) {
+    const firstAdvance = (userReport?.advances || 'Sus entregables del sprint avanzan en tiempo.')
+      .split('\n')
+      .slice(0, 2)
+      .map((l) => l.replace(/^\d+\.\s*/, '').trim())
+      .filter(Boolean)
+      .join(' Además, ');
+    return {
+      textoRespuesta: `De parte de ${firstName}, ya quedó listo lo siguiente: ${firstAdvance}`,
+      esSolicitudCambio: false,
+      solicitudDetalle: null,
+      nivelRiesgo: 'VERDE',
+    };
+  }
+
+  if (culturalHint?.riskLevel === 'amarillo' || culturalHint?.riskLevel === 'rojo') {
+    return {
+      textoRespuesta: `Tomo nota del comentario para compartirlo con ${activeUser.name} en cuanto inicie su jornada en ${activeUser.baseCity}, manteniendo los acuerdos actuales del tablero.`,
+      esSolicitudCambio: false,
+      solicitudDetalle: null,
+      nivelRiesgo: culturalHint.riskLevel.toUpperCase(),
+    };
+  }
+
+  return {
+    textoRespuesta: `Anotado. Como estoy cubriendo a ${activeUser.name}, puedo comentarte sobre sus avances, pendientes o bloqueos actuales, o bien dejarle registrada cualquier inquietud puntual.`,
+    esSolicitudCambio: false,
+    solicitudDetalle: null,
+    nivelRiesgo: 'VERDE',
+  };
+}
+
+/**
+ * Construye el registro para la bandeja de "Solicitudes y Aprobaciones" en SyncContext
+ */
+function buildSuggestedRequestFromGroq({
+  speaker,
+  rawText,
+  activeUser,
+  groqJson,
+  culturalAnalysis,
+  callMode = false,
+}) {
+  const isScope = groqJson.esSolicitudCambio;
+  const riskLower = (groqJson.nivelRiesgo || 'VERDE').toLowerCase(); // 'verde' | 'amarillo' | 'rojo'
+
+  // En la llamada en vivo: se registra en Solicitudes y Aprobaciones cuando esSolicitudCambio === true.
+  // En la consola intercultural del Módulo 2: también cuando hay fricción intercultural (amarillo/rojo).
+  const shouldCreateRequest = callMode ? isScope : isScope || riskLower !== 'verde';
+  if (!shouldCreateRequest) {
+    return null;
+  }
+
+  const effectiveRisk = isScope && riskLower === 'verde' ? 'rojo' : riskLower;
+
+  return {
+    id: `req-${Date.now()}-${Math.random().toString(36).slice(2, 6)}`,
+    requesterName: speaker.name,
+    requesterSite: speaker.baseCity,
+    requesterEmail:
+      speaker.email ||
+      `${speaker.id ? speaker.id.replace('-', '.') : 'integrante'}@sync2030.global`,
+    representedId: activeUser.id,
+    representedName: activeUser.name,
+    requestedText: rawText.trim(),
+    originalText: rawText.trim(),
+    intendedMeaning: isScope
+      ? groqJson.solicitudDetalle || rawText.trim()
+      : culturalAnalysis.intendedMeaning || rawText.trim(),
+    estimatedImpact: isScope
+      ? `Solicitud capturada por el Gemelo de ${activeUser.name}; requiere validación humana antes de comprometer alcance o fechas.`
+      : null,
+    riskLevel: effectiveRisk,
+    interpretationRisk: isScope
+      ? `Cambio solicitado durante sesión (${groqJson.solicitudDetalle || rawText.trim()}). Pendiente de autorización de ${activeUser.name}.`
+      : culturalAnalysis.interpretationRisk,
+    culturalAdvice: isScope
+      ? `El Gemelo de ${activeUser.name} declinó confirmar el cambio en vivo y lo registró para aprobación humana.`
+      : culturalAnalysis.culturalAdvice,
+    isScopeChange: isScope,
+    gemeloResponse: groqJson.textoRespuesta,
+    resumenMinuta: isScope
+      ? `${speaker.name} (${speaker.baseCity}) solicitó: "${groqJson.solicitudDetalle || rawText.trim()}". El Gemelo de ${activeUser.name} tomó nota para aprobación humana.`
+      : `${speaker.name} (${speaker.baseCity}) conversó con el Gemelo de ${activeUser.name} (${groqJson.nivelRiesgo}).`,
+    status: 'pending',
+    createdAt: new Date().toLocaleTimeString('es-MX', { hour: '2-digit', minute: '2-digit' }),
+    targetCardId: isScope ? 'card-3' : effectiveRisk === 'rojo' ? 'card-2' : 'card-1',
+  };
+}
+
+/**
+ * Adapta el JSON oficial de Groq a la estructura compatible con minutas y consola del Módulo 2
+ */
+function buildCompatibleStructuredOutput(groqJson, { speaker, activeUser, rawText }) {
+  const intencion = groqJson.esSolicitudCambio ? 'solicitud_cambio' : 'consulta_avance';
+  const solicitudPendiente = groqJson.esSolicitudCambio
+    ? {
+        descripcion: groqJson.solicitudDetalle || rawText.trim(),
+        solicitadoPor: `${speaker.name} (${speaker.baseCity})`,
+        impactoEstimado: `Nivel de riesgo ${groqJson.nivelRiesgo} — Pendiente de evaluación por ${activeUser.name}.`,
+      }
+    : null;
+
+  const resumenMinuta = groqJson.esSolicitudCambio
+    ? `${speaker.name} (${speaker.baseCity}) solicitó "${groqJson.solicitudDetalle || rawText.trim()}"; el Gemelo de ${activeUser.name} declinó confirmarlo en vivo y lo turnó a aprobación humana.`
+    : `Intercambio entre ${speaker.name} (${speaker.baseCity}) y el Gemelo de ${activeUser.name}: "${rawText.trim()}".`;
+
+  return {
+    // Campos oficiales solicitados para Groq
+    textoRespuesta: groqJson.textoRespuesta,
+    esSolicitudCambio: groqJson.esSolicitudCambio,
+    solicitudDetalle: groqJson.solicitudDetalle,
+    nivelRiesgo: groqJson.nivelRiesgo,
+    // Alias compatibles para vistas de minutas y consola
+    mensajeVoz: groqJson.textoRespuesta,
     intencion,
     solicitudPendiente,
     resumenMinuta,
@@ -638,59 +626,8 @@ function normalizeAndEnforceReadOnlyRule(parsedJson, { speaker, rawText, activeU
 }
 
 /**
- *Construye el objeto de solicitud para la bandeja de Aprobación Humana cuando corresponde
- */
-function buildSuggestedRequestRecord({
-  speaker,
-  rawText,
-  analysis,
-  structuredJson,
-}) {
-  const isScope = structuredJson.intencion === 'solicitud_cambio' || analysis.isScopeChange;
-  const effectiveRisk = isScope ? 'rojo' : analysis.riskLevel;
-
-  // Solo requiere pasar a la bandeja de Aprobación Humana si es una solicitud de cambio
-  // o si existe riesgo intercultural detectado (amarillo / rojo)
-  const requiresHumanApproval = isScope || effectiveRisk !== 'verde';
-  if (!requiresHumanApproval) {
-    return null;
-  }
-
-  const pendingInfo = structuredJson.solicitudPendiente;
-
-  return {
-    id: `req-${Date.now()}-${Math.random().toString(36).substr(2, 4)}`,
-    requesterName: speaker.name,
-    requesterSite: speaker.baseCity,
-    requesterEmail:
-      speaker.email ||
-      `${speaker.id ? speaker.id.replace('-', '.') : 'integrante'}@sync2030.global`,
-    requestedText: rawText,
-    originalText: rawText,
-    intendedMeaning: isScope
-      ? pendingInfo?.descripcion || analysis.intendedMeaning
-      : analysis.intendedMeaning,
-    estimatedImpact: pendingInfo?.impactoEstimado || null,
-    riskLevel: effectiveRisk,
-    interpretationRisk: isScope
-      ? pendingInfo?.impactoEstimado ||
-        'Intento de modificación de compromisos o alcance sin autorización en vivo.'
-      : analysis.interpretationRisk,
-    culturalAdvice: isScope
-      ? 'El Gemelo aplicó la Regla Inviolable de Solo Lectura y notificó al responsable para validar factibilidad.'
-      : analysis.culturalAdvice,
-    isScopeChange: isScope,
-    gemeloResponse: structuredJson.mensajeVoz,
-    resumenMinuta: structuredJson.resumenMinuta,
-    status: 'pending',
-    createdAt: new Date().toLocaleTimeString('es-ES', { hour: '2-digit', minute: '2-digit' }),
-    targetCardId: isScope ? 'card-3' : effectiveRisk === 'rojo' ? 'card-2' : 'card-1',
-  };
-}
-
-/**
- * Procesa asíncronamente la intervención con IA Real (Groq) y respaldo silencioso al motor local.
- * Nunca lanza excepciones ni bloquea la interfaz.
+ * Envía cualquier mensaje de texto libre o voz del usuario a Groq (llama-3.3-70b-versatile, temp 0.4)
+ * y devuelve la clasificación conversacional estructurada.
  */
 export async function queryGemeloAssistant({
   speaker,
@@ -698,141 +635,227 @@ export async function queryGemeloAssistant({
   rawText,
   activeUser,
   userReport,
+  conversationHistory = [],
+  callMode = false,
 }) {
-  const analysis = analyzeCulturalTone(rawText, originSite);
+  const cleanText = (rawText || '').trim();
+  const culturalAnalysis = analyzeCulturalTone(cleanText, originSite);
   const apiKey = getEffectiveAiApiKey();
 
-  // Si no hay API Key configurada, respaldo silencioso inmediato al motor local
-  if (!apiKey) {
-    const localResult = buildLocalStructuredTwinResponse({
-      speaker,
-      originSite,
-      rawText,
-      activeUser,
-      userReport,
-    });
+  if (apiKey) {
+    const systemPrompt = buildGemeloSystemPrompt({ activeUser, userReport });
 
-    const generatedRequest = buildSuggestedRequestRecord({
-      speaker,
-      rawText,
-      analysis: localResult.analysis,
-      structuredJson: localResult.jsonResponse,
-    });
+    const historyLines = Array.isArray(conversationHistory) && conversationHistory.length > 0
+      ? conversationHistory
+          .slice(-8)
+          .map((turn) => `${turn.role === 'twin' ? `Gemelo de ${activeUser.name}` : turn.senderName || speaker.name}: "${turn.text}"`)
+          .join('\n')
+      : 'Sin mensajes previos en esta sesión.';
 
-    return {
-      analysis: localResult.analysis,
-      gemeloResponseText: localResult.jsonResponse.mensajeVoz,
-      structuredOutput: localResult.jsonResponse,
-      generatedRequest,
-      provider: localResult.provider,
-      modelUsed: localResult.modelUsed,
-    };
-  }
+    const userPrompt = `HISTORIAL RECIENTE DE LA CONVERSACIÓN:
+${historyLines}
 
-  const systemPrompt = buildGemeloSystemPrompt({ activeUser, userReport });
-  const userMessage = `Participante que interviene en la llamada: ${speaker.name} (Rol: ${speaker.role || 'Integrante'}, Sede: ${speaker.baseCity}).
-Mensaje dicho en la reunión: "${rawText.trim()}"`;
+INTERLOCUTOR ACTUAL: ${speaker.name} (${speaker.role || 'Integrante'}, Sede: ${speaker.baseCity})
+MENSAJE NUEVO DEL INTERLOCUTOR: "${cleanText}"
 
-  // Intento 1: Modelo primario llama-3.3-70b-versatile
-  // Intento 2: Fallback a llama3-8b-8192
-  const modelsToTry = [GROQ_PRIMARY_MODEL, GROQ_FALLBACK_MODEL];
+Genera tu respuesta conversacional en el formato JSON solicitado.`;
 
-  for (const candidateModel of modelsToTry) {
-    try {
-      const rawParsed = await fetchGroqCompletion({
-        apiKey,
-        model: candidateModel,
-        systemPrompt,
-        userMessage,
-      });
+    const modelsToTry = [GROQ_PRIMARY_MODEL, GROQ_FALLBACK_MODEL];
 
-      const structuredOutput = normalizeAndEnforceReadOnlyRule(rawParsed, {
-        speaker,
-        rawText,
-        activeUser,
-      });
+    for (const candidateModel of modelsToTry) {
+      try {
+        const rawParsed = await fetchGroqCompletion({
+          apiKey,
+          model: candidateModel,
+          systemPrompt,
+          userPrompt,
+        });
 
-      const enrichedAnalysis =
-        structuredOutput.intencion === 'solicitud_cambio'
-          ? {
-              ...analysis,
-              type: 'scope_change',
-              isScopeChange: true,
-              riskLevel: 'rojo',
-              gemeloReply: STRICT_UNAUTHORIZED_CHANGE_REPLY,
-            }
-          : analysis;
+        const groqJson = normalizeGroqJsonResponse(rawParsed, {
+          rawText: cleanText,
+          activeUser,
+          culturalHint: culturalAnalysis,
+        });
 
-      const generatedRequest = buildSuggestedRequestRecord({
-        speaker,
-        rawText,
-        analysis: enrichedAnalysis,
-        structuredJson: structuredOutput,
-      });
+        const structuredOutput = buildCompatibleStructuredOutput(groqJson, {
+          speaker,
+          activeUser,
+          rawText: cleanText,
+        });
 
-      return {
-        analysis: enrichedAnalysis,
-        gemeloResponseText: structuredOutput.mensajeVoz,
-        structuredOutput,
-        generatedRequest,
-        provider: 'groq',
-        modelUsed: candidateModel,
-      };
-    } catch {
-      // Continuar silenciosamente al modelo secundario o al motor local
+        const enrichedAnalysis = {
+          ...culturalAnalysis,
+          type: groqJson.esSolicitudCambio ? 'scope_change' : culturalAnalysis.type,
+          isScopeChange: groqJson.esSolicitudCambio,
+          riskLevel: groqJson.nivelRiesgo.toLowerCase(),
+          intendedMeaning: groqJson.esSolicitudCambio
+            ? groqJson.solicitudDetalle || cleanText
+            : culturalAnalysis.intendedMeaning,
+          gemeloReply: groqJson.textoRespuesta,
+        };
+
+        const generatedRequest = buildSuggestedRequestFromGroq({
+          speaker,
+          rawText: cleanText,
+          activeUser,
+          groqJson,
+          culturalAnalysis: enrichedAnalysis,
+          callMode,
+        });
+
+        return {
+          groqJson,
+          textoRespuesta: groqJson.textoRespuesta,
+          esSolicitudCambio: groqJson.esSolicitudCambio,
+          solicitudDetalle: groqJson.solicitudDetalle,
+          nivelRiesgo: groqJson.nivelRiesgo,
+          gemeloResponseText: groqJson.textoRespuesta,
+          structuredOutput,
+          analysis: enrichedAnalysis,
+          generatedRequest,
+          provider: 'groq',
+          modelUsed: candidateModel,
+        };
+      } catch (err) {
+        // Si el modelo primario falla (ej. límite temporal), intenta el modelo secundario en Groq
+        console.warn(`[SYNC 2030] Aviso al consultar Groq (${candidateModel}):`, err?.message || err);
+      }
     }
   }
 
-  // Respaldo silencioso final al motor local contextual
-  const fallbackLocal = buildLocalStructuredTwinResponse({
-    speaker,
-    originSite,
-    rawText,
+  // Contingencia únicamente si no hay API Key configurada o no hay red disponible
+  const fallbackGroqJson = buildContingencyFallbackResponse({
+    rawText: cleanText,
     activeUser,
     userReport,
+    culturalHint: culturalAnalysis,
   });
 
-  const generatedRequest = buildSuggestedRequestRecord({
+  const structuredOutput = buildCompatibleStructuredOutput(fallbackGroqJson, {
     speaker,
-    rawText,
-    analysis: fallbackLocal.analysis,
-    structuredJson: fallbackLocal.jsonResponse,
+    activeUser,
+    rawText: cleanText,
+  });
+
+  const enrichedAnalysis = {
+    ...culturalAnalysis,
+    type: fallbackGroqJson.esSolicitudCambio ? 'scope_change' : culturalAnalysis.type,
+    isScopeChange: fallbackGroqJson.esSolicitudCambio,
+    riskLevel: fallbackGroqJson.nivelRiesgo.toLowerCase(),
+    intendedMeaning: fallbackGroqJson.esSolicitudCambio
+      ? fallbackGroqJson.solicitudDetalle || cleanText
+      : culturalAnalysis.intendedMeaning,
+    gemeloReply: fallbackGroqJson.textoRespuesta,
+  };
+
+  const generatedRequest = buildSuggestedRequestFromGroq({
+    speaker,
+    rawText: cleanText,
+    activeUser,
+    groqJson: fallbackGroqJson,
+    culturalAnalysis: enrichedAnalysis,
+    callMode,
   });
 
   return {
-    analysis: fallbackLocal.analysis,
-    gemeloResponseText: fallbackLocal.jsonResponse.mensajeVoz,
-    structuredOutput: fallbackLocal.jsonResponse,
+    groqJson: fallbackGroqJson,
+    textoRespuesta: fallbackGroqJson.textoRespuesta,
+    esSolicitudCambio: fallbackGroqJson.esSolicitudCambio,
+    solicitudDetalle: fallbackGroqJson.solicitudDetalle,
+    nivelRiesgo: fallbackGroqJson.nivelRiesgo,
+    gemeloResponseText: fallbackGroqJson.textoRespuesta,
+    structuredOutput,
+    analysis: enrichedAnalysis,
     generatedRequest,
-    provider: fallbackLocal.provider,
-    modelUsed: fallbackLocal.modelUsed,
+    provider: 'local',
+    modelUsed: 'contingencia-offline',
   };
 }
 
 /**
- * Versión síncrona compatible basada en el motor local determinista
+ * Genera el resumen ejecutivo y los acuerdos tratados al finalizar una videollamada interactiva
  */
-export function processMeetingIntervention({ speaker, originSite, rawText, activeUser, userReport }) {
-  const localResult = buildLocalStructuredTwinResponse({
-    speaker,
-    originSite,
-    rawText,
-    activeUser,
-    userReport,
+export function buildCallSessionMinute({
+  meetingTitle,
+  hostUser,
+  twinMembers = [],
+  interactions = [],
+  capturedRequests = [],
+  durationSeconds = 0,
+}) {
+  const now = new Date();
+  const formattedDate = now.toLocaleDateString('es-MX', {
+    day: '2-digit',
+    month: 'long',
+    year: 'numeric',
+  });
+  const formattedTime = now.toLocaleTimeString('es-MX', {
+    hour: '2-digit',
+    minute: '2-digit',
   });
 
-  const generatedRequest = buildSuggestedRequestRecord({
-    speaker,
-    rawText,
-    analysis: localResult.analysis,
-    structuredJson: localResult.jsonResponse,
-  });
+  const mins = Math.max(1, Math.round(durationSeconds / 60));
+  const twinNames =
+    twinMembers.length > 0 ? twinMembers.map((m) => m.name).join(', ') : 'Jorge Moranchel';
+
+  const keyPoints =
+    interactions.length > 0
+      ? interactions.map((item) => item.resumenMinuta).filter(Boolean)
+      : [
+          `${hostUser.name} (${hostUser.baseCity}) abrió la sesión en vivo con representación informativa del Gemelo de ${twinNames}.`,
+        ];
+
+  const agreements = [];
+  const hasProgressConsult = interactions.some((i) => !i.esSolicitudCambio);
+  if (hasProgressConsult || interactions.length === 0) {
+    agreements.push(
+      `Se revisó en conversación en vivo el estado de avances, tareas en curso y bloqueos de ${twinNames}.`
+    );
+  }
+
+  if (capturedRequests.length > 0) {
+    capturedRequests.forEach((req) => {
+      agreements.push(
+        `Solicitud de cambio registrada para aprobación humana de ${req.representedName || twinNames}: "${req.intendedMeaning || req.originalText}".`
+      );
+    });
+  } else {
+    agreements.push(
+      'Se mantuvo intacto el alcance del sprint sin modificaciones de fechas ni compromisos no autorizados.'
+    );
+  }
+
+  agreements.push(
+    'Gobernanza activa ("El humano siempre aprueba"): toda solicitud de cambio quedó sujeta a confirmación del responsable.'
+  );
 
   return {
-    analysis: localResult.analysis,
-    gemeloResponseText: localResult.jsonResponse.mensajeVoz,
-    structuredOutput: localResult.jsonResponse,
-    generatedRequest,
+    id: `meet-call-${Date.now()}`,
+    title: `${meetingTitle || 'Sala de Alineación en Vivo'}`,
+    date: formattedDate,
+    time: `${formattedTime} (${mins} min en videollamada)`,
+    participants: [
+      {
+        name: hostUser.name,
+        site: hostUser.baseCity,
+        role: hostUser.role,
+      },
+    ],
+    coveredAbsentees: twinMembers.map((m) => ({
+      name: m.name,
+      site: m.baseCity,
+      reason: 'Asistencia delegada a Gemelo de Sincronía (IA)',
+    })),
+    keyPoints,
+    agreements,
+    pendingRequestsCount: capturedRequests.length,
+    pendingRequestsSummary: capturedRequests.map((r) => ({
+      id: r.id,
+      text: r.intendedMeaning || r.originalText,
+      requesterName: r.requesterName,
+      representedName: r.representedName || twinNames,
+    })),
+    verifiedByHuman: `${hostUser.name} (Acta generada al finalizar videollamada)`,
   };
 }
 
@@ -856,7 +879,7 @@ export const INITIAL_MEETINGS_HISTORY = [
     keyPoints: [
       'Presentación automática de avances de Tokio mediante su Gemelo (tokens JSON de diseño v2 concluidos).',
       'Discusión sobre la compatibilidad de contratos GraphQL entre Berlín y Guadalajara.',
-      'Rechazo formal del Gemelo de Tokio a una ampliación del sprint no acordada previamente.',
+      'Retención formal por el Gemelo de Tokio ante una propuesta de ampliación del sprint no acordada.',
     ],
     agreements: [
       'Ratificar que no se aceptan nuevos módulos sin validación previa en el Tablero por Valor.',
@@ -875,9 +898,7 @@ export const INITIAL_MEETINGS_HISTORY = [
       { name: 'Jorge Moranchel', site: 'Berlín', role: 'Ingeniero de IA' },
       { name: 'Iván Ortega', site: 'Berlín', role: 'Aseguramiento de Calidad' },
     ],
-    coveredAbsentees: [
-      { name: 'Alan Gadiel', site: 'Tokio', reason: 'Turno asíncrono' },
-    ],
+    coveredAbsentees: [{ name: 'Alan Gadiel', site: 'Tokio', reason: 'Turno asíncrono' }],
     keyPoints: [
       'Revisión del cálculo ponderado de las 8 prácticas para el indicador del % de aplicación.',
       'Configuración de las reglas de disparo del Semáforo Cultural (reloj regresivo de 24 horas para rojos).',
@@ -899,12 +920,16 @@ export const INITIAL_SUGGESTED_REQUESTS = [
     requesterEmail: 'alan.gadiel@sync2030.global',
     requestedText: 'Quizá sería posible revisar esto con más calma.',
     originalText: 'Quizá sería posible revisar esto con más calma.',
-    intendedMeaning: 'No estoy de acuerdo con la fecha límite propuesta y considero que comprometería la calidad técnica y el diseño del entregable.',
+    intendedMeaning:
+      'No estoy de acuerdo con la fecha límite propuesta y considero que comprometería la calidad técnica y el diseño del entregable.',
     riskLevel: 'amarillo',
-    interpretationRisk: 'Berlín o Guadalajara pueden interpretar erróneamente que la revisión es opcional o de baja prioridad.',
-    culturalAdvice: 'En la cultura empresarial japonesa, el desacuerdo directo con un plazo se formula como una invitación a reflexionar para preservar el consenso del grupo (Wa).',
+    interpretationRisk:
+      'Berlín o Guadalajara pueden interpretar erróneamente que la revisión es opcional o de baja prioridad.',
+    culturalAdvice:
+      'En la cultura empresarial japonesa, el desacuerdo directo con un plazo se formula como una invitación a reflexionar para preservar el consenso del grupo (Wa).',
     isScopeChange: false,
-    gemeloResponse: 'Comprendo la inquietud sobre los plazos. Con base en el reporte de avance de mi representado, proponemos revisar el alcance crítico para salvaguardar la calidad técnica antes de fijar la fecha final.',
+    gemeloResponse:
+      'Comprendo la inquietud sobre los plazos. Con base en el reporte de avance de mi representado, proponemos revisar el alcance crítico para salvaguardar la calidad técnica antes de fijar la fecha final.',
     status: 'pending',
     createdAt: 'Hoy a las 13:12 UTC',
     targetCardId: 'card-1',
@@ -916,12 +941,16 @@ export const INITIAL_SUGGESTED_REQUESTS = [
     requesterEmail: 'jorge.moranchel@sync2030.global',
     requestedText: 'Esto está mal, hay que rehacerlo.',
     originalText: 'Esto está mal, hay que rehacerlo.',
-    intendedMeaning: 'Existe un error técnico en el contrato de integración que impide continuar; la crítica se dirige al artefacto de código, no a la persona.',
+    intendedMeaning:
+      'Existe un error técnico en el contrato de integración que impide continuar; la crítica se dirige al artefacto de código, no a la persona.',
     riskLevel: 'rojo',
-    interpretationRisk: 'Tokio o Guadalajara pueden percibir la frase como un juicio negativo hacia la competencia profesional de la persona.',
-    culturalAdvice: 'En los entornos de ingeniería alemanes, la retroalimentación directa y sin rodeos es sinónimo de rigor profesional y honestidad, no de hostilidad interpersonal.',
+    interpretationRisk:
+      'Tokio o Guadalajara pueden percibir la frase como un juicio negativo hacia la competencia profesional de la persona.',
+    culturalAdvice:
+      'En los entornos de ingeniería alemanes, la retroalimentación directa y sin rodeos es sinónimo de rigor profesional y honestidad, no de hostilidad interpersonal.',
     isScopeChange: false,
-    gemeloResponse: 'Hemos registrado la observación técnica sobre la integración. Procedemos a revisar los logs del esquema conjunto para subsanar el bloqueo técnico de inmediato.',
+    gemeloResponse:
+      'Hemos registrado la observación técnica sobre la integración. Procedemos a revisar los logs del esquema conjunto para subsanar el bloqueo técnico de inmediato.',
     status: 'pending',
     createdAt: 'Hoy a las 13:20 UTC',
     targetCardId: 'card-2',
@@ -933,12 +962,14 @@ export const INITIAL_SUGGESTED_REQUESTS = [
     requesterEmail: 'ivan.ortega@sync2030.global',
     requestedText: 'Necesitamos agregar un nuevo módulo de analíticas en este sprint para cerrar el ciclo.',
     originalText: 'Necesitamos agregar un nuevo módulo de analíticas en este sprint para cerrar el ciclo.',
-    intendedMeaning: 'Se está solicitando incorporar una nueva funcionalidad o módulo que no forma parte del alcance acordado en el tablero.',
+    intendedMeaning: 'Agregar un nuevo módulo de analíticas dentro del sprint actual.',
     riskLevel: 'rojo',
     interpretationRisk: 'Intento de compromiso no planificado que alteraría la capacidad pactada para el sprint.',
-    culturalAdvice: 'El Gemelo tiene prohibición estricta de comprometer al integrante ausente o al equipo en adiciones de alcance sin deliberación previa.',
+    culturalAdvice:
+      'El Gemelo tiene prohibición estricta de comprometer al integrante ausente o al equipo en adiciones de alcance sin deliberación previa.',
     isScopeChange: true,
-    gemeloResponse: STRICT_UNAUTHORIZED_CHANGE_REPLY,
+    gemeloResponse:
+      'Entiendo la necesidad del módulo de analíticas, pero como Gemelo no puedo comprometer ese alcance en esta sesión; tomo nota para notificárselo al responsable y que evalúe su viabilidad.',
     status: 'pending',
     createdAt: 'Hoy a las 13:28 UTC',
     targetCardId: 'card-3',

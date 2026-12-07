@@ -17,7 +17,8 @@ import {
   INITIAL_SUGGESTED_REQUESTS,
   getAiConnectionStatus,
   saveCustomAiApiKey,
-  clearCustomAiApiKey
+  clearCustomAiApiKey,
+  buildCallSessionMinute
 } from '../services/gemeloService';
 import {
   calculateNeutralAmbassador,
@@ -251,6 +252,32 @@ export function SyncProvider({ children }) {
 
   const [isMeetingsDrawerOpen, setIsMeetingsDrawerOpen] = useState(false);
 
+  // 7.1 Sala de Videollamada Interactiva y Última Minuta Generada al Colgar
+  const [activeCallMeeting, setActiveCallMeeting] = useState(null);
+  const [latestCallMinute, setLatestCallMinute] = useState(() => {
+    const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
+    if (saved) {
+      try {
+        const parsed = JSON.parse(saved);
+        if (parsed.latestCallMinute) return parsed.latestCallMinute;
+      } catch (e) {}
+    }
+    return null;
+  });
+
+  const openCallRoom = (meetingPayload) => {
+    setIsMeetingsDrawerOpen(false);
+    setActiveCallMeeting(meetingPayload);
+  };
+
+  const closeCallRoom = () => {
+    setActiveCallMeeting(null);
+  };
+
+  const dismissLatestCallMinute = () => {
+    setLatestCallMinute(null);
+  };
+
   // 8. MÓDULO 4: MEDICIÓN DE APLICACIÓN E IMPACTO
   // 8.1 Las 8 prácticas ponderadas
   const [practices, setPractices] = useState(() => {
@@ -434,6 +461,7 @@ export function SyncProvider({ children }) {
       twinAiEnabled,
       manualSummaries,
       meetings,
+      latestCallMinute,
       practices,
       kpis,
       auditLogs,
@@ -456,6 +484,7 @@ export function SyncProvider({ children }) {
     twinAiEnabled,
     manualSummaries,
     meetings,
+    latestCallMinute,
     practices,
     kpis,
     auditLogs,
@@ -491,6 +520,8 @@ export function SyncProvider({ children }) {
     setTwinAiEnabled(true);
     setManualSummaries([]);
     setMeetings(INITIAL_MEETING_INVITATIONS);
+    setActiveCallMeeting(null);
+    setLatestCallMinute(null);
     setPractices(PRACTICES_SEED);
     setKpis(RETURN_KPIS);
     setAuditLogs(INITIAL_AUDIT_LOGS);
@@ -883,6 +914,38 @@ export function SyncProvider({ children }) {
     return newMeeting;
   };
 
+  // Finalizar videollamada interactiva: guarda minuta automática y peticiones de cambio en SyncContext
+  const finalizeLiveCallSession = ({
+    meetingTitle,
+    twinMembers = [],
+    interactions = [],
+    capturedRequests = [],
+    durationSeconds = 0,
+  }) => {
+    const generatedMinute = buildCallSessionMinute({
+      meetingTitle,
+      hostUser: activeUser,
+      twinMembers,
+      interactions,
+      capturedRequests,
+      durationSeconds,
+    });
+
+    setRecentMeetings((prev) => [generatedMinute, ...prev]);
+    setLatestCallMinute(generatedMinute);
+
+    if (Array.isArray(capturedRequests) && capturedRequests.length > 0) {
+      setSuggestedRequests((prev) => {
+        const existingIds = new Set(prev.map((r) => r.id));
+        const newOnes = capturedRequests.filter((r) => !existingIds.has(r.id));
+        return [...newOnes, ...prev];
+      });
+    }
+
+    setActiveCallMeeting(null);
+    return generatedMinute;
+  };
+
   return (
     <SyncContext.Provider
       value={{
@@ -933,13 +996,19 @@ export function SyncProvider({ children }) {
         removeCustomAiApiKey,
         appendTwinMeetingMinute,
 
-        // Bandeja de Convocatorias a Reuniones
+        // Bandeja de Convocatorias a Reuniones y Sala de Videollamada
         meetings,
         setMeetings,
         isMeetingsDrawerOpen,
         setIsMeetingsDrawerOpen,
         updateMeetingAttendance,
         createMeeting,
+        activeCallMeeting,
+        openCallRoom,
+        closeCallRoom,
+        latestCallMinute,
+        dismissLatestCallMinute,
+        finalizeLiveCallSession,
 
         // Módulo 4: Medición de Aplicación e Impacto
         practices,

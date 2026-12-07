@@ -521,7 +521,7 @@ export const INITIAL_MEETING_INVITATIONS = [
       'Definición de compuertas de calidad sin horas extraordinarias'
     ],
     attendees: {
-      'osvaldo-meza': 'attending',
+      'osvaldo-meza': 'delegated_twin',
       'jorge-moranchel': 'attending',
       'alan-gadiel': 'delegated_twin',
       'brayan-beltran': 'attending',

@@ -14,7 +14,8 @@ import {
   AlertCircle,
   Users,
   ChevronDown,
-  ChevronUp
+  ChevronUp,
+  Video
 } from 'lucide-react';
 
 export default function MeetingsDrawer({ isOpen, onClose }) {
@@ -25,6 +26,7 @@ export default function MeetingsDrawer({ isOpen, onClose }) {
     meetings,
     updateMeetingAttendance,
     createMeeting,
+    openCallRoom,
   } = useSync();
 
   const [isCreating, setIsCreating] = useState(false);
@@ -449,6 +451,43 @@ export default function MeetingsDrawer({ isOpen, onClose }) {
                           <p className="text-[10px] text-indigo-900/90 leading-relaxed">
                             Tu Gemelo asistirá en tu representación durante la sesión asíncrona exponiendo tu reporte guardado (<strong>Avances y Pendientes</strong>) y protegiendo el alcance frente a nuevos módulos.
                           </p>
+                        </div>
+                      )}
+
+                      {/* Gemelos delegados por otros integrantes en esta convocatoria */}
+                      {(() => {
+                        const delegatedOthers = teamMembers.filter(
+                          (m) =>
+                            m.id !== activeUserId &&
+                            meeting.attendees?.[m.id] === 'delegated_twin'
+                        );
+                        if (delegatedOthers.length === 0) return null;
+                        return (
+                          <div className="p-2 rounded-lg bg-slate-50 border border-indigo-100 flex items-center justify-between text-[10px] text-indigo-900">
+                            <span className="flex items-center space-x-1.5 font-semibold">
+                              <Bot className="w-3.5 h-3.5 text-indigo-600 shrink-0" />
+                              <span>
+                                Gemelo(s) en sala:{' '}
+                                <strong>
+                                  {delegatedOthers.map((m) => m.name).join(', ')}
+                                </strong>
+                              </span>
+                            </span>
+                          </div>
+                        );
+                      })()}
+
+                      {/* Botón destacado "Iniciar / Unirse a Videollamada" solo si cuenta con Agenda 24h */}
+                      {meeting.hasAgenda24h && (
+                        <div className="pt-1">
+                          <button
+                            type="button"
+                            onClick={() => openCallRoom(meeting)}
+                            className="w-full py-2.5 px-3 rounded-xl bg-indigo-600 hover:bg-indigo-700 text-white font-bold text-xs shadow-sm transition-all flex items-center justify-center space-x-2"
+                          >
+                            <Video className="w-4 h-4" />
+                            <span>Iniciar / Unirse a Videollamada</span>
+                          </button>
                         </div>
                       )}
                     </div>

@@ -20,7 +20,11 @@ import {
   AlertTriangle,
   CheckCircle2,
   Sparkles,
-  Info
+  Info,
+  Video,
+  FileText,
+  Bot,
+  ArrowRight
 } from 'lucide-react';
 
 export default function PanelGlobalView() {
@@ -38,6 +42,11 @@ export default function PanelGlobalView() {
     activeUser,
     teamMembers,
     immersiveRooms,
+    meetings,
+    openCallRoom,
+    latestCallMinute,
+    dismissLatestCallMinute,
+    setCurrentView,
   } = useSync();
 
   // Pestaña activa interna
@@ -166,6 +175,105 @@ export default function PanelGlobalView() {
           >
             ✕
           </button>
+        </div>
+      )}
+
+      {/* Tarjeta Ejecutiva de Minuta Automática y Solicitudes al Finalizar Videollamada */}
+      {latestCallMinute && (
+        <div className="bg-white rounded-2xl border-2 border-indigo-200 p-5 shadow-sm space-y-3">
+          <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2 border-b border-slate-100 pb-3">
+            <div className="flex items-center space-x-2.5">
+              <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-xs shrink-0">
+                <FileText className="w-4 h-4" />
+              </div>
+              <div>
+                <div className="flex items-center space-x-2">
+                  <span className="text-[10px] font-bold uppercase tracking-wider bg-emerald-50 text-emerald-700 border border-emerald-200 px-2 py-0.5 rounded-full">
+                    Minuta Automática Registrada
+                  </span>
+                  <span className="text-[11px] text-slate-400">
+                    {latestCallMinute.date} • {latestCallMinute.time}
+                  </span>
+                </div>
+                <h3 className="text-sm font-bold text-slate-900 mt-0.5">
+                  {latestCallMinute.title}
+                </h3>
+              </div>
+            </div>
+
+            <div className="flex items-center space-x-2">
+              <button
+                type="button"
+                onClick={() => setCurrentView('gemelo-sincronia')}
+                className="text-xs font-bold text-indigo-700 bg-indigo-50 hover:bg-indigo-100 border border-indigo-200 px-3 py-1.5 rounded-lg flex items-center space-x-1 transition-colors"
+              >
+                <span>Ver en Gemelo de Sincronía</span>
+                <ArrowRight className="w-3.5 h-3.5" />
+              </button>
+              <button
+                type="button"
+                onClick={dismissLatestCallMinute}
+                className="text-xs text-slate-400 hover:text-slate-700 px-2 py-1 font-bold"
+                title="Ocultar resumen del panel principal"
+              >
+                ✕
+              </button>
+            </div>
+          </div>
+
+          <div className="grid grid-cols-1 md:grid-cols-2 gap-4 text-xs">
+            <div className="bg-slate-50 rounded-xl p-3 border border-slate-200/80 space-y-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                Acuerdos y Resumen de la Llamada:
+              </span>
+              <ul className="space-y-1 text-slate-700">
+                {latestCallMinute.agreements?.map((agr, idx) => (
+                  <li key={idx} className="flex items-start space-x-1.5">
+                    <CheckCircle2 className="w-3.5 h-3.5 text-emerald-600 shrink-0 mt-0.5" />
+                    <span>{agr}</span>
+                  </li>
+                ))}
+              </ul>
+            </div>
+
+            <div className="bg-slate-50 rounded-xl p-3 border border-slate-200/80 space-y-1.5">
+              <span className="text-[10px] font-bold uppercase tracking-wider text-slate-500 block">
+                Representación IA y Peticiones de Cambio:
+              </span>
+              {latestCallMinute.coveredAbsentees?.length > 0 ? (
+                <div className="flex flex-wrap gap-1.5">
+                  {latestCallMinute.coveredAbsentees.map((abs, idx) => (
+                    <span
+                      key={idx}
+                      className="inline-flex items-center space-x-1 text-[11px] bg-indigo-50 text-indigo-800 border border-indigo-200 px-2 py-0.5 rounded-lg font-semibold"
+                    >
+                      <Bot className="w-3 h-3 text-indigo-600" />
+                      <span>Gemelo de {abs.name} ({abs.site})</span>
+                    </span>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] text-slate-500">Sesión directa sin ausencias delegadas.</p>
+              )}
+
+              {latestCallMinute.pendingRequestsSummary?.length > 0 ? (
+                <div className="mt-2 pt-2 border-t border-slate-200 space-y-1">
+                  <span className="text-[11px] font-bold text-rose-700 block">
+                    Solicitudes retenidas para evaluación ({latestCallMinute.pendingRequestsSummary.length}):
+                  </span>
+                  {latestCallMinute.pendingRequestsSummary.map((reqItem) => (
+                    <p key={reqItem.id} className="text-[11px] text-slate-700 bg-rose-50/70 border border-rose-200 rounded-lg px-2.5 py-1">
+                      <strong>{reqItem.requesterName}:</strong> "{reqItem.text}" → Pendiente de {reqItem.representedName}.
+                    </p>
+                  ))}
+                </div>
+              ) : (
+                <p className="text-[11px] text-emerald-700 font-medium pt-1">
+                  Sin solicitudes de cambio de alcance o fechas pendientes.
+                </p>
+              )}
+            </div>
+          </div>
         </div>
       )}
 
@@ -642,16 +750,36 @@ export default function PanelGlobalView() {
               ) : (
                 <div className="space-y-4">
                   {/* Encabezado de la Sala de Alineación */}
-                  <div className="flex items-center justify-between bg-slate-900 text-white p-3.5 rounded-xl">
+                  <div className="flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3 bg-slate-900 text-white p-3.5 rounded-xl">
                     <div className="flex items-center space-x-2">
                       <span className="w-2.5 h-2.5 rounded-full bg-emerald-400 animate-pulse"></span>
                       <span className="text-xs font-bold uppercase tracking-wider">
                         Sala de Alineación en Vivo
                       </span>
                     </div>
-                    <div className="flex items-center space-x-2 text-xs text-slate-400">
-                      <EyeOff className="w-4 h-4 text-indigo-400" />
-                      <span>Sin reloj visible (Regla Anti-Ansiedad)</span>
+                    <div className="flex flex-wrap items-center gap-3">
+                      <div className="flex items-center space-x-2 text-xs text-slate-400">
+                        <EyeOff className="w-4 h-4 text-indigo-400" />
+                        <span>Sin reloj visible (Regla Anti-Ansiedad)</span>
+                      </div>
+                      <button
+                        type="button"
+                        onClick={() => {
+                          const agendaMeeting = meetings.find((m) => m.hasAgenda24h);
+                          openCallRoom({
+                            id: 'room-alineacion-live',
+                            title: agendaState.title || 'Sala de Alineación — Sincronía Global',
+                            site: 'Sala Inmersiva Global',
+                            hasAgenda24h: true,
+                            isAlignmentRoom: true,
+                            attendees: agendaMeeting?.attendees || {},
+                          });
+                        }}
+                        className="bg-indigo-600 hover:bg-indigo-500 text-white text-xs font-bold px-4 py-2 rounded-lg transition-all shadow-sm flex items-center space-x-2"
+                      >
+                        <Video className="w-4 h-4" />
+                        <span>Iniciar / Unirse a Videollamada</span>
+                      </button>
                     </div>
                   </div>
 

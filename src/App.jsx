@@ -6,6 +6,7 @@ import PanelGlobalView from './components/views/PanelGlobalView';
 import GemeloSincroniaView from './components/views/GemeloSincroniaView';
 import TableroValorView from './components/views/TableroValorView';
 import MedicionView from './components/views/MedicionView';
+import CallRoomModal from './components/meetings/CallRoomModal';
 
 export default function App() {
   const { currentView } = useSync();
@@ -35,6 +36,8 @@ export default function App() {
           {currentView === 'medicion' && <MedicionView />}
         </main>
       </div>
+      {/* Sala de Videollamada Interactiva en Pantalla Completa */}
+      <CallRoomModal />
     </div>
   );
 }
