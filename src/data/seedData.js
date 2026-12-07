@@ -504,10 +504,10 @@ export const RETURN_KPIS = [
 export const INITIAL_MEETING_INVITATIONS = [
   {
     id: 'meet-inv-1',
-    title: 'Sincronía de Arquitectura de API y Tokens de Diseño',
-    organizerId: 'jorge-moranchel',
-    organizerName: 'Jorge Moranchel',
-    site: 'Berlín',
+    title: 'Sincronía de Arquitectura de API, IA y Tokens de Diseño',
+    organizerId: 'brayan-beltran',
+    organizerName: 'Brayan Beltrán',
+    site: 'Guadalajara',
     utcTime: '13:00 UTC',
     localTimes: {
       'guadalajara': '07:00 CST',
@@ -516,20 +516,20 @@ export const INITIAL_MEETING_INVITATIONS = [
     },
     hasAgenda24h: true,
     agendaTopics: [
-      'Revisión de payload JSON para exportaciones Figma v2',
-      'Compatibilidad de endpoints GraphQL con frontend Tokio',
+      'Revisión de payload JSON para exportaciones Figma v2 (Tokio)',
+      'Sincronización conversacional del módulo de IA con contratos GraphQL (Berlín & GDL)',
       'Definición de compuertas de calidad sin horas extraordinarias'
     ],
     attendees: {
-      'osvaldo-meza': 'delegated_twin',
-      'jorge-moranchel': 'attending',
+      'osvaldo-meza': 'attending',
+      'jorge-moranchel': 'delegated_twin',
       'alan-gadiel': 'delegated_twin',
       'brayan-beltran': 'attending',
       'nicholas-sotelo': 'pending',
       'ivan-ortega': 'attending',
       'fernando-garrido': 'pending',
     },
-    createdAt: 'Ayer 16:30 CET',
+    createdAt: 'Ayer 16:30 CST',
   },
   {
     id: 'meet-inv-2',
@@ -545,17 +545,17 @@ export const INITIAL_MEETING_INVITATIONS = [
     },
     hasAgenda24h: true,
     agendaTopics: [
-      'Análisis de bloqueos en el tablero por valor',
+      'Análisis de bloqueos cruzados entre Berlín, Tokio y Guadalajara',
       'Acuerdos de entrega de especificaciones de padding',
       'Validación de límites WIP por persona (máx 2)'
     ],
     attendees: {
       'osvaldo-meza': 'attending',
-      'jorge-moranchel': 'pending',
-      'alan-gadiel': 'pending',
-      'brayan-beltran': 'pending',
+      'jorge-moranchel': 'delegated_twin',
+      'alan-gadiel': 'delegated_twin',
+      'brayan-beltran': 'attending',
       'nicholas-sotelo': 'attending',
-      'ivan-ortega': 'pending',
+      'ivan-ortega': 'attending',
       'fernando-garrido': 'pending',
     },
     createdAt: 'Hoy 08:00 CST',
@@ -578,7 +578,7 @@ export const INITIAL_MEETING_INVITATIONS = [
     ],
     attendees: {
       'osvaldo-meza': 'pending',
-      'jorge-moranchel': 'attending',
+      'jorge-moranchel': 'delegated_twin',
       'alan-gadiel': 'delegated_twin',
       'brayan-beltran': 'pending',
       'nicholas-sotelo': 'pending',

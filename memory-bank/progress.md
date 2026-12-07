@@ -77,6 +77,16 @@
   - Barra discreta de **"Intervenciones sugeridas"** en el chat de la llamada junto al campo de texto libre 100% operativo.
   - Manejo resiliente de `getUserMedia`: ante ausencia de micrófono físico muestra un aviso sutil sin deshabilitar la sala, conservando activos el chat escrito y la síntesis de voz del Gemelo por altavoces (`speechSynthesis`).
   - Compilación limpia verificada con `npm run build` (1.80s) y cero términos prohibidos en la UI.
+- [x] **Presencia Multi-Gemelo Simultánea, Enrutamiento por Menciones, Validación Cruzada entre Sedes y Eliminación de Respuestas Enlatadas:**
+  - Cuadrícula simultánea en `src/components/meetings/CallRoomModal.jsx` sin selector desplegable único: renderiza en paralelo la tarjeta del usuario local junto a una tarjeta dedicada por cada Gemelo delegado en la reunión (ej. Jorge Moranchel en Berlín y Alan Gadiel en Tokio), con colores distintivos por sede (`Berlín`, `Tokio`, `Guadalajara`), estado individual (`En línea · Escuchando`, `Pensando...`, `Hablando...`), ecualizador animado individual y botón independiente para silenciar la voz de cada Gemelo.
+  - Enrutamiento inteligente en `src/services/gemeloService.js` (`resolveTargetTwins`) mediante menciones naturales (`@Jorge`, `@Alan`, `"Alan, ¿sabes en qué está atorado Jorge?"`, `"equipo"`, `"todos"`), relevancia temática automática por sede/rol y chips rápidos clicables (`[@Jorge]`, `[@Alan]`, `[@Todos]`) sobre el campo de chat.
+  - Contexto compartido global de los 7 integrantes en `gemeloService.js` para validación cruzada natural entre compañeros ausentes y consolidación automática de acuerdos y dependencias cruzadas entre sedes (`crossSiteDependencies`) en la minuta generada en `SyncContext.jsx`, `PanelGlobalView.jsx` y `GemeloSincroniaView.jsx`.
+  - Eliminación total de respuestas robóticas/enlatadas en Groq y respaldo local, respondiendo con naturalidad humana de 1 a 2 oraciones ante consultas de horario, sede, contexto o cierre, y conservando el candado estricto en **Semáforo Rojo** para cualquier solicitud de cambio de alcance, fechas o tareas.
+  - Verificación exitosa de `npm run build` (~1.66s) sin errores ni advertencias.
+- [x] **Corrección Estricta del Orden de Hooks en `CallRoomModal.jsx`:**
+  - Reubicación de la totalidad de los **43 Hooks** (`useSync`, 20 `useState`, 13 `useRef`, 5 `useMemo` —incluyendo `activeLeadingTag` que antes estaba en la línea ~974 después del retorno anticipado— y 4 `useEffect`) al inicio absoluto e incondicional del componente.
+  - Guardas y valores por defecto seguros (`[]`, `''`) en todos los `useMemo` cuando `activeCallMeeting` es `null`, ubicando `if (!activeCallMeeting) return null;` únicamente después de declarar y llamar todos los hooks.
+  - Verificación de ejecución idéntica de 43 hooks tanto con el modal cerrado como abierto y compilación limpia con `npm run build` (1.62s).
 
 ## En Curso / Próximos Hitos
 - [x] Validación integral de las 7 pruebas funcionales y sincronización transversal entre los 4 módulos de SYNC 2030.

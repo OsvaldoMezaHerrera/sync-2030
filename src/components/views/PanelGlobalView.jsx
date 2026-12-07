@@ -256,10 +256,26 @@ export default function PanelGlobalView() {
                 <p className="text-[11px] text-slate-500">Sesión directa sin ausencias delegadas.</p>
               )}
 
+              {latestCallMinute.crossSiteDependencies?.length > 0 && (
+                <div className="mt-2 pt-2 border-t border-slate-200 space-y-1">
+                  <span className="text-[11px] font-bold text-indigo-800 block">
+                    Dependencias y bloqueos cruzados entre sedes ({latestCallMinute.crossSiteDependencies.length}):
+                  </span>
+                  {latestCallMinute.crossSiteDependencies.map((dep, idx) => (
+                    <p
+                      key={idx}
+                      className="text-[11px] text-indigo-950 bg-indigo-50/70 border border-indigo-200 rounded-lg px-2.5 py-1"
+                    >
+                      {dep}
+                    </p>
+                  ))}
+                </div>
+              )}
+
               {latestCallMinute.pendingRequestsSummary?.length > 0 ? (
                 <div className="mt-2 pt-2 border-t border-slate-200 space-y-1">
                   <span className="text-[11px] font-bold text-rose-700 block">
-                    Solicitudes retenidas para evaluación ({latestCallMinute.pendingRequestsSummary.length}):
+                    Solicitudes en Semáforo Rojo para aprobación humana ({latestCallMinute.pendingRequestsSummary.length}):
                   </span>
                   {latestCallMinute.pendingRequestsSummary.map((reqItem) => (
                     <p key={reqItem.id} className="text-[11px] text-slate-700 bg-rose-50/70 border border-rose-200 rounded-lg px-2.5 py-1">

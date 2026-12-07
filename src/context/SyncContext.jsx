@@ -26,7 +26,7 @@ import {
   validateWipLimit
 } from '../utils/boardRules';
 
-const LOCAL_STORAGE_KEY = 'sync2030_state_v3';
+const LOCAL_STORAGE_KEY = 'sync2030_state_v4';
 
 const SyncContext = createContext(null);
 
@@ -914,7 +914,7 @@ export function SyncProvider({ children }) {
     return newMeeting;
   };
 
-  // Finalizar videollamada interactiva: guarda minuta automática y peticiones de cambio en SyncContext
+  // Finalizar videollamada interactiva: guarda minuta automática con dependencias cruzadas y peticiones en semáforo rojo
   const finalizeLiveCallSession = ({
     meetingTitle,
     twinMembers = [],
@@ -928,6 +928,7 @@ export function SyncProvider({ children }) {
       twinMembers,
       interactions,
       capturedRequests,
+      userReports,
       durationSeconds,
     });
 

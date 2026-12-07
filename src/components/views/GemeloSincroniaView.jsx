@@ -243,6 +243,8 @@ export default function GemeloSincroniaView() {
       rawText: cleanMessage,
       activeUser,
       userReport: userReports[activeUserId],
+      teamMembers,
+      userReports,
     });
 
     const structured = result.structuredOutput;
@@ -1395,6 +1397,19 @@ export default function GemeloSincroniaView() {
                         ))}
                       </ul>
                     </div>
+
+                    {meet.crossSiteDependencies && meet.crossSiteDependencies.length > 0 && (
+                      <div className="p-2.5 rounded-lg bg-indigo-50/70 border border-indigo-200/80 space-y-1 text-[11px]">
+                        <span className="font-bold text-indigo-800 text-[10px] uppercase block">
+                          Dependencias cruzadas entre sedes:
+                        </span>
+                        <ul className="list-disc pl-4 space-y-0.5 text-indigo-950">
+                          {meet.crossSiteDependencies.map((dep, idx) => (
+                            <li key={idx}>{dep}</li>
+                          ))}
+                        </ul>
+                      </div>
+                    )}
 
                     <div className="pt-2 border-t border-slate-200/70 flex items-center justify-between text-[10px] text-slate-400">
                       <span>Aprobado por: <strong>{meet.verifiedByHuman}</strong></span>
