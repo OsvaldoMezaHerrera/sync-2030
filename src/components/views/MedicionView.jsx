@@ -44,6 +44,12 @@ export default function MedicionView() {
 
   // Estadísticas de retorno para cabecera de la pestaña 2
   const achievedKpisCount = kpis.filter(k => k.status === 'meta-alcanzada').length;
+  const meetingsKpi = kpis.find(k => k.id === 'kpi-1');
+  const wellbeingKpi = kpis.find(k => k.id === 'kpi-2');
+  const meetingsDeltaPct =
+    meetingsKpi && meetingsKpi.baselineValue > 0
+      ? Math.round(((meetingsKpi.currentValue - meetingsKpi.baselineValue) / meetingsKpi.baselineValue) * 100)
+      : -59;
 
   return (
     <div className="space-y-6 max-w-7xl mx-auto pb-12">
@@ -145,7 +151,7 @@ export default function MedicionView() {
                   "No gestionamos horas. Gestionamos impacto."
                 </h2>
                 <p className="text-xs text-slate-300 leading-relaxed">
-                  Evaluación cuantitativa de los 7 indicadores clave (5 de eficiencia operativa y 2 de innovación) comparando la línea base previa contra los supuestos proyectados a la Semana 12.
+                  Evaluación cuantitativa de los 7 indicadores clave (5 de eficiencia operativa y 2 de innovación) comparando la línea base medida contra los objetivos operativos de la Semana 12.
                 </p>
               </div>
 
@@ -153,12 +159,18 @@ export default function MedicionView() {
               <div className="grid grid-cols-3 gap-3 w-full lg:w-auto shrink-0">
                 <div className="bg-white/10 backdrop-blur-xs rounded-xl p-3 border border-white/10 text-center">
                   <div className="text-xs text-slate-400 font-medium">Reuniones en vivo</div>
-                  <div className="text-lg font-bold font-mono text-emerald-400">-50%</div>
-                  <div className="text-[10px] text-slate-400">Meta: -60%</div>
+                  <div className="text-lg font-bold font-mono text-emerald-400">
+                    {meetingsKpi ? `${meetingsKpi.currentValue} h/sem` : '4.5 h/sem'}
+                  </div>
+                  <div className="text-[10px] text-slate-400">
+                    {meetingsDeltaPct > 0 ? `+${meetingsDeltaPct}%` : `${meetingsDeltaPct}%`} · Meta: ≤ 3 h
+                  </div>
                 </div>
                 <div className="bg-white/10 backdrop-blur-xs rounded-xl p-3 border border-white/10 text-center">
                   <div className="text-xs text-slate-400 font-medium">Bienestar Digital</div>
-                  <div className="text-lg font-bold font-mono text-indigo-300">72 / 100</div>
+                  <div className="text-lg font-bold font-mono text-indigo-300">
+                    {wellbeingKpi ? `${wellbeingKpi.currentValue} / 100` : '72 / 100'}
+                  </div>
                   <div className="text-[10px] text-slate-400">Meta: 75 / 100</div>
                 </div>
                 <div className="bg-white/10 backdrop-blur-xs rounded-xl p-3 border border-white/10 text-center">

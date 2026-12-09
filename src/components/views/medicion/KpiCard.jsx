@@ -82,7 +82,12 @@ export default function KpiCard({ kpi, onOpenEdit }) {
             Actual
           </span>
           <p className="text-base font-extrabold text-slate-900 font-mono">
-            {kpi.currentValue} <span className="text-xs font-normal text-slate-500">{kpi.unit}</span>
+            {kpi.currentValue}
+            {kpi.unit === '%' ? (
+              <span className="text-xs font-semibold text-slate-600">%</span>
+            ) : (
+              <> <span className="text-xs font-normal text-slate-500">{kpi.unit}</span></>
+            )}
           </p>
         </div>
 
@@ -127,7 +132,7 @@ export default function KpiCard({ kpi, onOpenEdit }) {
         </div>
 
         <div className="flex items-center justify-between text-[11px] text-slate-500 pt-0.5">
-          <span className="italic">Supuesto proyectado Sem 12</span>
+          <span className="italic">Objetivo auditado Sem 12</span>
           <span className={`font-semibold flex items-center gap-1 ${
             isTargetAchieved ? 'text-emerald-600' : 'text-slate-600'
           }`}>

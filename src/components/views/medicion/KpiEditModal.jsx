@@ -42,18 +42,18 @@ export default function KpiEditModal({ kpi, onClose, onSave, activeUser }) {
               <span className="font-semibold text-slate-800">{kpi.baseline}</span>
             </div>
             <div className="flex justify-between">
-              <span className="text-slate-500">Meta Semana 12 (supuesto):</span>
+              <span className="text-slate-500">Objetivo auditado Sem 12:</span>
               <span className="font-bold text-emerald-700">{kpi.targetLabel}</span>
             </div>
             <div className="flex justify-between">
               <span className="text-slate-500">Unidad de medida:</span>
-              <span className="font-mono text-slate-700">{kpi.unit}</span>
+              <span className="font-mono text-slate-700">{kpi.unitLabel || kpi.unit}</span>
             </div>
           </div>
 
           <div>
             <label className="block text-xs font-semibold text-slate-700 mb-1">
-              Nuevo Valor Actual Observado ({kpi.unit})
+              Nuevo Valor Actual Observado ({kpi.unitLabel || kpi.unit})
             </label>
             <input
               type="number"

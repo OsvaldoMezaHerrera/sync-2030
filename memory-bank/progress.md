@@ -57,7 +57,7 @@
   - **Pestaña 2 (Retorno en Cohesión e Innovación):**
     - Tarjeta ejecutiva con el lema oficial *"No gestionamos horas. Gestionamos impacto."* y métricas agregadas de reducción de reuniones y bienestar digital.
     - Grid de los 7 indicadores de impacto (5 base + 2 de innovación): Horas de reuniones en vivo, Bienestar digital, Conflictos escalados a gerencia, Confianza intercultural, Entregas a tiempo, Retrabajo por entrega y Mejoras aplicadas por sprint.
-    - Cada tarjeta muestra Línea base, Valor actual y Meta Semana 12 (supuesto proyectado), con barra de avance proporcional hacia la meta y modal discreto de actualización de mediciones.
+    - Cada tarjeta muestra Línea base, Valor actual y Meta Semana 12 (Objetivo auditado Sem 12), con barra de avance proporcional hacia la meta y modal discreto de actualización de mediciones.
   - Persistencia completa en `SyncContext` y `localStorage`, con restablecimiento en el botón de ajustes de entorno ("Restaurar datos iniciales").
 - [x] Verificación de compilación: `npm run build` ejecutado exitosamente en 1.67s sin errores ni advertencias.
 - [x] Auditoría de términos de UI: 100% libre de términos prohibidos ("Demo", "Prueba QA", "Pitch", "Maqueta conceptual", etc.).
@@ -99,6 +99,11 @@
   - Privacidad estricta de convocatorias, botón `"Iniciar / Unirse a Videollamada"` y Sala de Alineación (`MeetingsDrawer.jsx`, `TopBar.jsx`, `PanelGlobalView.jsx`, `CallRoomModal.jsx`) limitada al organizador (`convocadoPor`), participantes convocados (`participantes`) o representados por Gemelo delegado.
   - Filtrado de `"Minuta Automática Registrada"` en `PanelGlobalView.jsx` y `"Resumen de Reuniones Recientes"` en `GemeloSincroniaView.jsx` exclusivamente para asistentes presentes y representados por su Gemelo Digital, manteniendo el **Tablero por Valor** 100% público para todo el equipo.
   - Compilación limpia verificada con `npm run build` (1.68s) y validación de escenarios con Fernando Garrido y las 7 pruebas funcionales.
+- [x] **Alineación Exacta de los 7 Indicadores de Retorno, Confianza Ejecutiva y Migración de `localStorage` (Módulo 4):**
+  - Actualización en `src/data/seedData.js` (`RETURN_KPIS` con `KPI_SCHEMA_VERSION = '2030-official-v2'`) con las cifras oficiales exactas: Horas de reuniones en vivo (`11 h/semana` → `4.5 h/semana` → `≤ 3 h/semana`), Bienestar digital (`54.6 / 100` → `72 / 100` → `75 / 100`), Conflictos escalados a gerencia (`6 por trimestre` → `2 casos/trimestre` → `≤ 3 por trimestre`, Meta Consolidada), Confianza intercultural (`3.1 / 5.0` → `3.6 / 5.0` → `3.8 / 5.0`), Entregas a tiempo (`58%` → `81%` → `85%`), Retrabajo por entrega (`34%` → `24%` → `≤ 20%`) y Mejoras del equipo aplicadas (`0.3 por sprint` → `1 mejoras/sprint` → `≥ 1.0 por sprint`, Meta Consolidada).
+  - Eliminación total de la palabra `"supuesto"` en `src/` (`seedData.js`, `MedicionView.jsx`, `KpiCard.jsx` y `KpiEditModal.jsx`), adoptando `"Objetivo auditado Sem 12"` en tarjetas/modal y *"comparando la línea base medida contra los objetivos operativos de la Semana 12"* en el banner ejecutivo.
+  - Migración automática `migrateReturnKpis` en `src/context/SyncContext.jsx` para reemplazar al cargar la página cualquier estado anterior en `localStorage` (`15 h/semana`, `48 / 100`, `62%`, `35%`) sin borrar caché manualmente.
+  - Compilación limpia verificada con `npm run build` sin errores ni advertencias.
 
 ## En Curso / Próximos Hitos
 - [x] Validación integral de las 7 pruebas funcionales y sincronización transversal entre los 4 módulos de SYNC 2030.

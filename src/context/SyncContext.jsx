@@ -7,6 +7,7 @@ import {
   INITIAL_AGENDA_STATE,
   INITIAL_CARDS,
   PRACTICES_SEED,
+  KPI_SCHEMA_VERSION,
   RETURN_KPIS,
   INITIAL_AUDIT_LOGS,
   INITIAL_MEETING_INVITATIONS
@@ -37,6 +38,61 @@ import {
 } from '../utils/accessControl';
 
 const LOCAL_STORAGE_KEY = 'sync2030_state_v4';
+
+/**
+ * Detecta si un indicador guardado en localStorage pertenece a una versión anterior
+ * (cifras previas como 15 h/semana, 48 / 100, 62% o 35%).
+ */
+function isLegacyKpiRecord(item) {
+  if (!item || typeof item !== 'object') return true;
+  if (item.schemaVersion !== KPI_SCHEMA_VERSION) return true;
+  if (item.id === 'kpi-1' && (item.baselineValue === 15 || item.baseline === '15 h/semana' || item.targetValue === 6)) return true;
+  if (item.id === 'kpi-2' && (item.baselineValue === 48 || item.baseline === '48 / 100')) return true;
+  if (item.id === 'kpi-4' && item.targetValue === 3.6) return true;
+  if (item.id === 'kpi-5' && (item.baselineValue === 62 || item.baseline === '62%')) return true;
+  if (item.id === 'kpi-6' && (item.baselineValue === 35 || item.baseline === '35%' || item.targetValue === 24.5)) return true;
+  return false;
+}
+
+/**
+ * Migra automáticamente indicadores antiguos guardados en localStorage a las métricas oficiales vigentes,
+ * conservando ediciones futuras una vez que los registros ya cuentan con KPI_SCHEMA_VERSION.
+ */
+function migrateReturnKpis(savedKpis) {
+  if (!Array.isArray(savedKpis) || savedKpis.length === 0) {
+    return RETURN_KPIS;
+  }
+
+  const hasAnyLegacyRecord =
+    savedKpis.length !== RETURN_KPIS.length ||
+    savedKpis.some((item) => isLegacyKpiRecord(item));
+
+  if (hasAnyLegacyRecord) {
+    return RETURN_KPIS;
+  }
+
+  return RETURN_KPIS.map((seedKpi) => {
+    const existing = savedKpis.find((item) => item && item.id === seedKpi.id);
+    if (!existing) return seedKpi;
+
+    const currentVal =
+      typeof existing.currentValue === 'number' && !Number.isNaN(existing.currentValue)
+        ? existing.currentValue
+        : seedKpi.currentValue;
+    const isTargetReached =
+      seedKpi.direction === 'decrease'
+        ? currentVal <= seedKpi.targetValue
+        : currentVal >= seedKpi.targetValue;
+
+    return {
+      ...seedKpi,
+      currentValue: currentVal,
+      status: isTargetReached ? 'meta-alcanzada' : 'en-camino',
+      lastUpdated: existing.lastUpdated,
+      history: Array.isArray(existing.history) ? existing.history : undefined,
+    };
+  });
+}
 
 const SyncContext = createContext(null);
 
@@ -368,13 +424,15 @@ export function SyncProvider({ children }) {
     return PRACTICES_SEED;
   });
 
-  // 8.2 Los 7 indicadores de impacto/retorno
+  // 8.2 Los 7 indicadores de impacto/retorno (con migración automática desde cifras previas en localStorage)
   const [kpis, setKpis] = useState(() => {
     const saved = localStorage.getItem(LOCAL_STORAGE_KEY);
     if (saved) {
       try {
         const parsed = JSON.parse(saved);
-        if (Array.isArray(parsed.kpis) && parsed.kpis.length > 0) return parsed.kpis;
+        if (Array.isArray(parsed.kpis) && parsed.kpis.length > 0) {
+          return migrateReturnKpis(parsed.kpis);
+        }
       } catch (e) {}
     }
     return RETURN_KPIS;

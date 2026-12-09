@@ -1,12 +1,28 @@
 # Active Context: SYNC 2030
 
 ## Foco Actual
-- **Fase:** Control de acceso basado en responsable (RBAC) en aprobaciones humanas y privacidad estricta en reuniones, videollamadas, Sala de Alineación y minutas (`src/utils/accessControl.js`, `src/context/SyncContext.jsx`, `GemeloSincroniaView.jsx`, `MeetingsDrawer.jsx`, `PanelGlobalView.jsx`, `TopBar.jsx` y `CallRoomModal.jsx`), preservando la visibilidad 100% pública del **Tablero por Valor**.
-- **Estado de código:** `npm run build` pasa limpiamente en ~1.68s sin errores ni advertencias. Verificado que al cambiar de usuario a **Fernando Garrido** se ocultan los botones de aprobación en solicitudes de **Jorge Moranchel** mostrando `"Pendiente de resolución por: Jorge Moranchel"`, y no aparecen reuniones privadas ajenas (ej. `test`), ni acceso a su sala, ni su banner o minuta en el panel de Fernando. Las 7 pruebas funcionales y el orden incondicional de 43 Hooks en `CallRoomModal.jsx` permanecen intactos.
+- **Fase:** Alineación exacta de los 7 Indicadores de Retorno del **Módulo 4: Medición de Aplicación e Impacto** con el documento oficial y presentación ejecutiva, eliminación absoluta del término `"supuesto"` en todo `src/`, y migración automática de `localStorage` desde cifras previas (`src/data/seedData.js`, `src/context/SyncContext.jsx`, `src/components/views/MedicionView.jsx`, `src/components/views/medicion/KpiCard.jsx` y `src/components/views/medicion/KpiEditModal.jsx`).
+- **Estado de código:** `npm run build` pasa limpiamente sin errores ni advertencias. Cero apariciones de la cadena `"supuesto"` en todo `src/` y cero términos prohibidos de UI. Las 7 pruebas funcionales de gobernanza y el control de acceso por responsable (RBAC) permanecen intactos.
 
 ## Decisiones e Implementaciones Recientes
 
-### 0. Control de Acceso por Responsable (RBAC) y Privacidad de Sesiones y Minutas (`accessControl.js` y `SyncContext.jsx`)
+### 0. Alineación Ejecutiva de los 7 Indicadores de Retorno y Migración de `localStorage` (`seedData.js`, `SyncContext.jsx`, `MedicionView.jsx`, `KpiCard.jsx`, `KpiEditModal.jsx`)
+- **Métricas Oficiales Exactas (`RETURN_KPIS` en `src/data/seedData.js`):**
+  1. **Horas de reuniones en vivo:** Línea Base `11 h/semana` · Actual `4.5 h/semana` (*En trayectoria*) · Meta Sem 12 `≤ 3 h/semana` (reducción del -60% o superior).
+  2. **Bienestar digital:** Línea Base `54.6 / 100` (equiv. 3.9/5 fatiga digital inicial) · Actual `72 / 100` (*En trayectoria*) · Meta Sem 12 `75 / 100`.
+  3. **Conflictos escalados a gerencia:** Línea Base `6 por trimestre` · Actual `2 casos/trimestre` (*Meta Consolidada*) · Meta Sem 12 `≤ 3 por trimestre` (-50%).
+  4. **Confianza intercultural:** Línea Base `3.1 / 5.0` · Actual `3.6 / 5.0` (*En trayectoria*) · Meta Sem 12 `3.8 / 5.0`.
+  5. **Entregas a tiempo:** Línea Base `58%` · Actual `81%` (*En trayectoria*) · Meta Sem 12 `85%`.
+  6. **Retrabajo por entrega:** Línea Base `34%` · Actual `24%` (*En trayectoria*) · Meta Sem 12 `≤ 20%`.
+  7. **Mejoras del equipo aplicadas:** Línea Base `0.3 por sprint` · Actual `1 mejoras/sprint` (*Meta Consolidada*) · Meta Sem 12 `≥ 1.0 por sprint`.
+- **Regla de Confianza Ejecutiva (0 ocurrencias de `"supuesto"`):**
+  - Se eliminaron todas las etiquetas `(supuesto)` de las metas de tarjetas y modales.
+  - Pie de tarjeta en `KpiCard.jsx` y referencia en `KpiEditModal.jsx` actualizados a `"Objetivo auditado Sem 12"`.
+  - Banner ejecutivo superior de `MedicionView.jsx` actualizado a *"comparando la línea base medida contra los objetivos operativos de la Semana 12"*, con cálculo dinámico en vivo de reuniones (`4.5 h/sem`, `-59% · Meta: ≤ 3 h`) y bienestar digital (`72 / 100`).
+- **Migración Automática en `localStorage` (`SyncContext.jsx`):**
+  - `migrateReturnKpis` con sello `KPI_SCHEMA_VERSION = '2030-official-v2'` detecta cualquier registro previo en `sync2030_state_v4` (cifras antiguas como `15 h/semana`, `48 / 100`, `62%` o `35%`) y actualiza automáticamente el estado al cargar la página sin requerir borrado manual de caché, preservando a la vez futuras ediciones manuales del usuario una vez migrado.
+
+### 1. Control de Acceso por Responsable (RBAC) y Privacidad de Sesiones y Minutas (`accessControl.js` y `SyncContext.jsx`)
 - **Restricción Estricta de Aprobación Humana (`GemeloSincroniaView.jsx` y `SyncContext.jsx`):**
   - Cada solicitud incluye explícitamente `responsable`, `responsableId`, `destinatario` y `destinatarioId` (además de normalizar retrocompatiblemente solicitudes existentes en `localStorage`).
   - Solo cuando el usuario activo en sesión (`currentUser.nombre` / `currentUser.id`) coincide con el responsable asignado se muestran y habilitan las acciones operativas (`Confirmar / Aprobar`, `Posponer`, `Solicitar detalles por correo`, `Rechazar`), blindadas tanto en la UI como en los mutadores de `SyncContext`.
